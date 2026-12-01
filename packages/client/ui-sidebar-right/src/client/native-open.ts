@@ -9,7 +9,7 @@
  * @module
  */
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { parseFileAddress, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
+import { isAbsoluteWorkspacePath, parseFileAddress, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 
 /**
  * A resource the carrier opens in its host surface. Mirrors the carrier hook's
@@ -63,14 +63,14 @@ export function nativeOpenTransport(globals: object = globalThis): NativeOpenTra
 /**
  * Resolve one resource address into the absolute path a native editor opens.
  * @param input - address, Session identity, its working directory, and line.
- * @returns the request to hand to the carrier; a file address without a
- *   resolvable root or an address that is not a file keeps only its address.
+ * @returns the request to hand to the carrier. Absolute file paths resolve
+ *   without a workspace root. A relative path requires a known root.
  */
 export function nativeResourceRequest(input: NativeResourceInput): NativeOpenRequest {
   const parsed = parseFileAddress(input.address)
   const line = input.line === undefined ? {} : { line: input.line }
   if (parsed === undefined) return { address: input.address, ...line }
-  if (parsed.scope === 'absolute') return { address: input.address, path: parsed.path, ...line }
+  if (isAbsoluteWorkspacePath(parsed.path)) return { address: input.address, path: parsed.path, ...line }
   const cwd = input.cwd
   if (cwd === undefined || cwd === '') return { address: input.address, ...line }
   return { address: input.address, path: resolveWorkspacePath(cwd, parsed.path), ...line }

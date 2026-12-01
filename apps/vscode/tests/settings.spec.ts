@@ -7,7 +7,9 @@ import { describe, expect, it } from 'vitest'
 import {
   changedProviderSettings,
   companyBaseUrlError,
+  companyRouteReady,
   companySetupStatus,
+  launchCompanyCredential,
   MAX_MODEL_ID_LENGTH,
   providerModelIdError,
   selectedProviderKey,
@@ -48,6 +50,34 @@ describe('companySetupStatus', () => {
   it('treats a whitespace-only model id as missing', () => {
     expect(companySetupStatus({ ...settings, model: ' ' }, { llmApiKey: 'lan-key' }))
       .toEqual({ missing: ['model'], credential: 'stored', complete: false })
+  })
+})
+
+describe('launchCompanyCredential', () => {
+  it('prefers the stored key and falls back to the launching environment', () => {
+    expect(launchCompanyCredential(settings, { llmApiKey: 'stored' }, { DSH_LLM_API_KEY: 'ambient' })).toBe('stored')
+    expect(launchCompanyCredential(settings, { llmApiKey: '' }, { DSH_LLM_API_KEY: 'ambient' })).toBe('ambient')
+    expect(launchCompanyCredential(settings, {}, { DSH_LLM_API_KEY: 'ambient' })).toBe('ambient')
+  })
+
+  it('resolves nothing when neither plane has a value', () => {
+    expect(launchCompanyCredential(settings, {}, {})).toBeUndefined()
+    expect(launchCompanyCredential(settings, {}, { DSH_LLM_API_KEY: '' })).toBeUndefined()
+    expect(launchCompanyCredential(settings, { llmApiKey: 'stored' }, {})).toBe('stored')
+  })
+})
+
+describe('companyRouteReady', () => {
+  it('accepts an endpoint, a chosen model, and a credential', () => {
+    expect(companyRouteReady(settings, 'lan-key')).toBe(true)
+  })
+
+  it('refuses a route that cannot answer', () => {
+    expect(companyRouteReady(settings, undefined)).toBe(false)
+    expect(companyRouteReady(settings, '')).toBe(false)
+    expect(companyRouteReady({ ...settings, model: '   ' }, 'lan-key')).toBe(false)
+    expect(companyRouteReady({ ...settings, baseUrl: '' }, 'lan-key')).toBe(false)
+    expect(companyRouteReady({ ...settings, mode: 'deepseek' }, 'lan-key')).toBe(false)
   })
 })
 

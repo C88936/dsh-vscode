@@ -29,17 +29,17 @@ import { installIconSprite, type IconReplacements } from './icon-sprite.ts'
 import { installThemeStyles } from './styles.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type ThemeKey } from './locales.ts'
 import {
-  DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_FAMILY_FIELDS, FONT_ROLES, FONT_SIZE_SPECS,
+  CODEX_STYLE_ATTRIBUTE, DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_FAMILY_FIELDS, FONT_ROLES, FONT_SIZE_SPECS,
   fontFamilyVariable, isFontSize, isThemePreference, normalizeFontFamily, sectionFontSizes,
   THEME_PREFERENCE_FIELD, THEME_SETTINGS_NAMESPACE,
-  type FontFamilies, type FontRole, type FontSizes, type ThemePreference, type ThemeSettings,
+  type AppearancePreset, type FontFamilies, type FontRole, type FontSizes, type ThemePreference, type ThemeSettings,
 } from '../theme-settings.ts'
 
 export type { AppearanceRowComponentProps, AppearanceRowInjected } from './AppearanceRow.tsx'
 export type { FontSettingsGroupProps, FontSettingsInjected } from './FontSettingsGroup.tsx'
 export type { AppearanceRowState, FontRowState } from './settings-store.ts'
 export type { ThemeKey } from './locales.ts'
-export type { FontFamilies, FontRole, FontSizes, ThemePreference, ThemeSettings } from '../theme-settings.ts'
+export type { AppearancePreset, FontFamilies, FontRole, FontSizes, ThemePreference, ThemeSettings } from '../theme-settings.ts'
 
 /** Namespace owning this feature's settings-row copy. */
 export const SETTINGS_NS = 'settings.theme'
@@ -98,6 +98,8 @@ export interface ThemeDefinition {
 
 /** Immutable theme state published on every change. */
 export interface ThemeSnapshot {
+  /** Accepted appearance preset. */
+  appearancePreset: AppearancePreset
   /** The persisted preference (may be `system`). */
   preference: ThemePreference
   /** Integer px font sizes by role, each within its `FONT_SIZE_SPECS` range (`text` is the conversation content size). */
@@ -183,6 +185,8 @@ export class ThemeRuntime {
   private readonly host: ConfigForm<ThemeSettings>
   private themes: ThemeDefinition[] = [...BUILTIN_THEMES]
   private preference: ThemePreference
+  private appearancePreset: AppearancePreset = typeof document !== 'undefined'
+    && document.body.hasAttribute(CODEX_STYLE_ATTRIBUTE) ? 'codex' : 'default'
   private fontSizes: FontSizes = bootstrapFontSizes()
   private fontFamilies: FontFamilies = bootstrapFontFamilies()
   private revision = 0
@@ -261,7 +265,7 @@ export class ThemeRuntime {
     }
     if (this.preference === id) return
     this.preference = id as ThemePreference
-    if (isThemePreference(id)) this.write(() => this.host.set(THEME_PREFERENCE_FIELD, id))
+    if (isThemePreference(id)) void this.write(() => this.host.set(THEME_PREFERENCE_FIELD, id))
     this.publish()
   }
 
@@ -276,7 +280,7 @@ export class ThemeRuntime {
     if (!isFontSize(role, px)) throw new Error(`${role} font size ${px} is outside ${spec.min}..${spec.max}`)
     if (this.fontSizes[role] === px) return
     this.fontSizes = Object.freeze({ ...this.fontSizes, [role]: px })
-    this.write(() => this.host.set(spec.field, px))
+    void this.write(() => this.host.set(spec.field, px))
     this.publish()
   }
 
@@ -298,12 +302,12 @@ export class ThemeRuntime {
     const ops = Object.entries(fields).map(([field, value]) => ({ op: 'set' as const, path: [field], value }))
     if (ops.length === 0) return
     this.fontSizes = Object.freeze(fontSizes)
-    this.write(() => this.host.mutate(ops))
+    void this.write(() => this.host.mutate(ops))
     this.publish()
   }
 
   /**
-   * Change one role's font list — the only font-family write entry. The value
+   * Change one role's font list. The value
    * is normalized, written through the settings scope, and emits `theme/change`
    * when the normalized list differs.
    * @param role - font role.
@@ -313,14 +317,23 @@ export class ThemeRuntime {
     const list = normalizeFontFamily(value)
     if (this.fontFamilies[role] === list) return
     this.fontFamilies = Object.freeze({ ...this.fontFamilies, [role]: list })
-    this.write(() => this.host.set(FONT_FAMILY_FIELDS[role], list))
+    void this.write(() => this.host.set(FONT_FAMILY_FIELDS[role], list))
     this.publish()
   }
 
+  /**
+   * Queue an appearance change. The published preset follows the accepted Host settings.
+   * @param preset - appearance selected in General settings.
+   * @returns whether the Host accepted the write.
+   */
+  setAppearancePreset(preset: AppearancePreset): Promise<boolean> {
+    return this.write(() => this.host.set('appearancePreset', preset))
+  }
+
   /** Queue one settings write, then adopt the durable section once no own write remains. */
-  private write(operation: () => Promise<boolean>): void {
+  private write(operation: () => Promise<boolean>): Promise<boolean> {
     this.pendingWrites += 1
-    void operation().finally(() => {
+    return operation().finally(() => {
       this.pendingWrites -= 1
       this.adopt()
     })
@@ -333,9 +346,10 @@ export class ThemeRuntime {
     if (section === undefined) return
     const fontFamilies = durableFontFamilies(section)
     const fontSizes = sectionFontSizes(section)
-    if (this.preference === section.preference
+    if (this.preference === section.preference && this.appearancePreset === section.appearancePreset
       && FONT_ROLES.every(role => this.fontSizes[role] === fontSizes[role] && this.fontFamilies[role] === fontFamilies[role])) return
     this.preference = section.preference
+    this.appearancePreset = section.appearancePreset
     this.fontSizes = fontSizes
     this.fontFamilies = fontFamilies
     this.publish()
@@ -409,6 +423,7 @@ export class ThemeRuntime {
       preference: this.preference,
       fontSizes: this.fontSizes,
       fontFamilies: this.fontFamilies,
+      appearancePreset: this.appearancePreset,
       active: this.composeActive(active),
       themes: Object.freeze([...this.themes]),
       revision: this.revision,
@@ -622,7 +637,7 @@ export function apply(ctx: ClientContext): void {
   let fontBound: BoundActions<typeof fontStore> | undefined
   const sync = (snapshot: ThemeSnapshot): void => {
     bound?.sync(snapshot.preference, snapshot.revision)
-    fontBound?.sync(snapshot.fontSizes, snapshot.fontFamilies, snapshot.revision)
+    fontBound?.sync(snapshot.fontSizes, snapshot.fontFamilies, snapshot.appearancePreset, snapshot.revision)
   }
   ctx.on('theme/change', sync)
   const injected = (actions: BoundActions<typeof store>): AppearanceRowInjected => {
@@ -653,6 +668,7 @@ export function apply(ctx: ClientContext): void {
       fontBound = actions
       sync(theme.getTheme())
       return {
+        setAppearancePreset: (preset) => theme.setAppearancePreset(preset),
         setFontFamily: (role, value) => { theme.setFontFamily(role, value) },
         setFontSize: (role, px) => { theme.setFontSize(role, px) },
       }

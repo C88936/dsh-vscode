@@ -96,6 +96,7 @@ function openProps(controller = new PresentedOpenController(), summaries = new C
       select(controller.host.getSnapshot()),
     openPresented: vi.fn((...args: Parameters<PresentedOpenController['open']>) => controller.open(...args)),
     openChanged: vi.fn((...args: Parameters<PresentedOpenController['openChanged']>) => controller.openChanged(...args)),
+    nativeReview: false,
     openChangesReview: vi.fn<DeliverablesInjected['openChangesReview']>(),
     usePresentedOpen: <T,>(select: (state: ReturnType<typeof controller.state.getSnapshot>) => T): T =>
       select(controller.state.getSnapshot()),
@@ -1015,6 +1016,31 @@ describe('plugin registration', () => {
     expect(registered).toBeUndefined()
     // Fiber teardown retracts the service: the consumer's ctx.get sees the off state.
     expect((ctx as { get(name: string): unknown }).get('chatFileMentions')).toBeUndefined()
+
+    const openDiff = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('__DSH_TRANSPORT__', { openDiff, openResource })
+    const native = ctx.plugin({ inject: [...inject], apply })
+    await native.await()
+    const [nativeEntry] = ctx.slots.entries('conversation.chat.turnTail')
+    const nativeFace: DeliverablesInjected = nativeEntry!.inject!(brandString<SessionId>('child-session') as never) as Record<string, unknown> & DeliverablesInjected
+    const coordinates = { sessionId: brandString<SessionId>('child-session'), seq: 5, turn: 3 }
+    const comparison = { kind: 'text', display: 'src/a.ts', path: 'src/a.ts', hunks: [], coarse: false }
+    for (const [beforeText, afterText] of [[null, 'added'], ['deleted', null], ['old', 'new']] as const) {
+      fetcher.mockResolvedValueOnce(Response.json({
+        ...comparison, before: beforeText !== null, after: afterText !== null, beforeText, afterText,
+      }))
+      await expect(nativeFace.openChangesReview(coordinates, 1)).resolves.toBeUndefined()
+      expect(fetcher).toHaveBeenLastCalledWith('api/changes.diff?sessionId=child-session&seq=5&index=1&full=1', {})
+      expect(openDiff).toHaveBeenLastCalledWith({ title: 'src/a.ts', before: beforeText ?? '', after: afterText ?? '' })
+    }
+    fetcher.mockResolvedValueOnce(Response.json({ ...comparison, before: false, after: true, afterText: 'added' }))
+    await expect(nativeFace.openChangesReview(coordinates, 1)).resolves.toBe('error')
+    fetcher.mockResolvedValueOnce(new Response(null, { status: 404 }))
+    await expect(nativeFace.openChangesReview(coordinates, 1)).resolves.toBe('missing')
+    fetcher.mockResolvedValueOnce(Response.json({ ...comparison, kind: 'binary' }))
+    await expect(nativeFace.openChangesReview(coordinates, 1)).resolves.toBe('binary')
+    expect(openDiff).toHaveBeenCalledTimes(3)
+    await native.dispose()
   })
 })
 

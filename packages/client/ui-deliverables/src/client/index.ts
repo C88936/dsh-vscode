@@ -24,7 +24,7 @@ import { ChangesDiffStore } from './changes-diff.ts'
 import { ChangesSummaryStore } from './changes-summary.ts'
 import { PresentedOpenController } from './present-open.ts'
 import { PresentRow } from './PresentRow.tsx'
-import { DeliverablesTail, type DeliverablesInjected } from './Deliverables.tsx'
+import { DeliverablesTail, type DeliverablesInjected, type ReviewFailure } from './Deliverables.tsx'
 import { ReviewTab, type ReviewInjected } from './ReviewTab.tsx'
 import { CHANGES_REVIEW_ID, changesReviewDefinition } from './review-definition.ts'
 import { createReviewStore } from './review-store.ts'
@@ -52,8 +52,7 @@ export const inject = ['slots', 'locale', 'uiConversation', 'remote', 'remote.se
 export function apply(ctx: ClientContext): void {
   const opener = new PresentedOpenController()
   // A carrier that owns the editor has no in-page review surface. The card
-  // then opens the changed file itself, or a native whole-file diff when the
-  // Host serves both sides; the hover preview still renders the Host's hunks.
+  // opens a native whole-file diff when the Host serves the snapshots.
   const transport = (globalThis as {
     __DSH_TRANSPORT__?: {
       openResource?: unknown
@@ -81,6 +80,7 @@ export function apply(ctx: ClientContext): void {
       inject: (): DeliverablesInjected => ({
         hooks: { changesDiff: diffs.state, presentedOpen: opener.state, presentedHost: opener.host, changesSummary: summaries.state,
           showCodeDiff: ctx.configForms.developerTools.enabled },
+        nativeReview: transport?.openDiff !== undefined,
         loadChangesDiff: (sessionId, seq, index) => diffs.load(sessionId, seq, index),
         reloadPresentedHost: () => opener.loadHost(),
         loadChangesSummary: (sessionId, seq) => summaries.load(sessionId, seq),
@@ -94,12 +94,19 @@ export function apply(ctx: ClientContext): void {
             return
           }
           const openDiff = transport.openDiff
-          void (async () => {
+          return (async (): Promise<ReviewFailure | void> => {
             const diff = await diffs.readFull(coordinates.sessionId, coordinates.seq, index)
-            if (diff === undefined || diff.kind !== 'text') return
-            const { beforeText, afterText } = diff
-            if (beforeText === null || beforeText === undefined || afterText === null || afterText === undefined) return
-            await openDiff({ title: 'DSH turn comparison', before: beforeText, after: afterText })
+            if (typeof diff === 'string') return diff
+            if (diff.kind !== 'text') return diff.kind
+            const before = diff.beforeText === null && !diff.before ? '' : diff.beforeText
+            const after = diff.afterText === null && !diff.after ? '' : diff.afterText
+            if (typeof before !== 'string' || typeof after !== 'string') return 'error'
+            try {
+              await openDiff({ title: diff.display, before, after })
+            } catch (error) {
+              // The carrier reports editor errors, and the card stays available for retry.
+              return 'error'
+            }
           })()
         },
       }),

@@ -42,6 +42,8 @@ const PROBE_MAX_PAGES = 16
 
 /** Tool-name cap on the returned list. */
 const PROBE_MAX_TOOL_NAMES = 512
+/** Limit the retained description of each advertised tool in the management response. */
+const PROBE_MAX_DESCRIPTION_LENGTH = 512
 
 function resolveProbeOptions(options: McpProbeOptions) {
   const timeoutMs = options.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS
@@ -95,7 +97,7 @@ export async function probeServer(ctx: Context, config: Config, options: McpProb
     const identity = client.getServerVersion()
     const serverInfo = identity === undefined ? undefined : { name: identity.name, version: identity.version }
     stage = 'list'
-    const toolNames: string[] = []
+    const tools: NonNullable<McpProbeSuccess['tools']> = []
     let truncated = false
     let cursor: string | undefined
     if (client.getServerCapabilities()?.tools !== undefined) {
@@ -104,8 +106,10 @@ export async function probeServer(ctx: Context, config: Config, options: McpProb
           { method: 'tools/list', ...cursor === undefined ? {} : { params: { cursor } } }, { signal },
         ), remaining())
         for (const tool of response.tools) {
-          if (toolNames.length >= spec.maxToolNames) { truncated = true; break }
-          toolNames.push(tool.name)
+          if (tools.length >= spec.maxToolNames) { truncated = true; break }
+          const description = tool.description === undefined ? undefined
+            : binding.redact(tool.description).trim().slice(0, PROBE_MAX_DESCRIPTION_LENGTH)
+          tools.push({ name: tool.name, ...(description ? { description } : {}) })
         }
         cursor = response.nextCursor
         if (cursor === undefined || truncated) break
@@ -113,7 +117,10 @@ export async function probeServer(ctx: Context, config: Config, options: McpProb
       }
     }
     if (authorizationFailure !== undefined) throw authorizationFailure
-    result = { ok: true, ...serverInfo === undefined ? {} : { serverInfo }, toolNames, truncated, durationMs: Date.now() - startedAt }
+    result = {
+      ok: true, ...serverInfo === undefined ? {} : { serverInfo },
+      toolNames: tools.map(tool => tool.name), tools, truncated, durationMs: Date.now() - startedAt,
+    }
   } catch (error) {
     result = { ok: false, stage, message: spec.signal?.aborted ? 'probe aborted' : binding.diagnostic(authorizationFailure ?? error, stage), durationMs: Date.now() - startedAt }
   } finally {

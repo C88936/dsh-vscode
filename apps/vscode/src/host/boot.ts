@@ -41,6 +41,12 @@ export interface BootDshOptions {
   readonly overlayPath: string
   /** Additional overlays applied above the shipped one, in order. */
   readonly extraOverlays?: readonly string[]
+  /**
+   * Deployment baseline overlays applied after the bundle patches and below the
+   * profile patch, so a saved profile edit overrides them instead of being
+   * refused as overridden.
+   */
+  readonly baseOverlayPaths?: readonly string[]
   /** Working directory for the application; the VS Code workspace folder when there is one. */
   readonly cwd?: string
   /** VS Code workspace folder that DSH should register before the UI opens. */
@@ -403,6 +409,15 @@ export async function bootDsh(options: BootDshOptions): Promise<DshApplication> 
   const resolution = await appBoot.createRuntimeResolution({ installAnchor, profile })
   const environment = appBoot.loadLayeredEnv(NAME, cwd, (line) => { options.log(line.trimEnd()) })
   const overlayPaths = [options.overlayPath, ...options.extraOverlays ?? []]
+  const encodedSourceOverlay = join(options.extensionPath, 'profile', 'encoded-source.patch.yml')
+  const encodedSourceBundled = profile.layers.some(layer => layer.packageName === '@deepseek-ai/dsh-encoded-source-bundle')
+  const encodedSourceAvailable = resolution.entries.some(entry => entry.name === '@deepseek-ai/dsh-tool-fs-encoded-source')
+  if (!encodedSourceBundled && !encodedSourceAvailable) {
+    options.log('dsh: this runtime does not include the VB6/C# encoding-aware reader; using the standard file tools')
+  }
+  const baseOverlayPaths = !encodedSourceBundled && encodedSourceAvailable
+    ? [encodedSourceOverlay, ...options.baseOverlayPaths ?? []]
+    : options.baseOverlayPaths
   const profileContext: ProfileContext = {
     name: NAME,
     packageManager: {
@@ -416,6 +431,7 @@ export async function bootDsh(options: BootDshOptions): Promise<DshApplication> 
     startedBundles: profile.layers.map(layer => layer.packageName),
     cwd,
     home: resolveDshHome(),
+    ...baseOverlayPaths === undefined ? {} : { baseOverlayPaths },
     overlayPaths,
     telemetryDisabledEnv: process.env.DSH_TELEMETRY_DISABLED,
   }

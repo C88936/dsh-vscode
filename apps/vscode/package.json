@@ -56,7 +56,7 @@
             "openai-compatible"
           ],
           "default": "openai-compatible",
-          "description": "Model provider shape. openai-compatible is the company route: it adds a private Chat Completions route from dsh.llmBaseUrl and does not fall back to the public DeepSeek API. deepseek uses the public DeepSeek API instead."
+          "description": "Model provider shape. openai-compatible is the company route: it adds a private Chat Completions route from dsh.llmBaseUrl and selects it as the default once a model and its key are configured; without a key the route stays available in Models and another configured provider remains usable. deepseek uses the public DeepSeek API instead."
         },
         "dsh.providerRoute": {
           "type": "string",
@@ -71,7 +71,7 @@
         "dsh.llmModel": {
           "type": "string",
           "default": "your-model-id",
-          "description": "Model id the company route serves and lists. This company build ships the Qwen thinking variant; the active model selection remains profile-owned."
+          "description": "Preferred company model when it appears in the discovered list, and fallback when model discovery is unavailable. The active model selection remains profile-owned."
         },
         "dsh.llmApiKeyEnv": {
           "type": "string",
@@ -80,15 +80,15 @@
         },
         "dsh.llmContextWindow": {
           "type": "integer",
-          "minimum": 1,
-          "default": 262144,
-          "description": "Context window declared for the company route's model. This company build ships 262,144 tokens (256K) for the Qwen gateway; it is deployment-owned, not a measurement of every endpoint."
+          "minimum": 0,
+          "default": 0,
+          "description": "Fallback context window when the API does not list a model's capacity. Zero uses 262,144 tokens for the bundled company endpoint and 1,048,576 for other endpoints."
         },
         "dsh.llmMaxTokens": {
           "type": "integer",
-          "minimum": 1,
-          "default": 128000,
-          "description": "Output-token cap declared for the company route's model. Leave unset to keep the pi-ai adapter default (128,000 tokens). This sizes the model and does not cap each request."
+          "minimum": 0,
+          "default": 0,
+          "description": "Output budget in tokens. Zero uses advertised model limits when available. For the bundled company endpoint, a missing output limit is sized from context and capped at 16,384 tokens. A positive value overrides discovery."
         },
         "dsh.limits.unaryBodyBytes": {
           "type": "integer",
@@ -264,7 +264,7 @@
     }
   },
   "scripts": {
-    "build": "tsdown",
+    "build": "node scripts/clean-lib.mjs && tsdown",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --config vitest.config.ts",
     "smoke:companion": "node scripts/companion-smoke.mjs",
@@ -281,7 +281,7 @@
     "package:standalone": "node scripts/package-vsix.mjs --standalone",
     "runtime:standalone": "node scripts/prepare-standalone-runtime.mjs",
     "package:release": "node scripts/package-release.mjs",
-    "verify": "tsc -p tsconfig.json --noEmit && vitest run --config vitest.config.ts && tsdown && node scripts/transport-smoke.mjs && node scripts/package-vsix.mjs",
+    "verify": "tsc -p tsconfig.json --noEmit && vitest run --config vitest.config.ts && node scripts/clean-lib.mjs && tsdown && node scripts/transport-smoke.mjs && node scripts/package-vsix.mjs",
     "smoke:offline-bundle": "node --import tsx/esm scripts/offline-bundle-smoke.ts",
     "smoke:shared-turn": "node --import tsx/esm scripts/shared-turn-smoke.ts"
   },
@@ -297,7 +297,8 @@
     "@deepseek-ai/dsh-launch-environment": "workspace:*",
     "@deepseek-ai/dsh-official-bundles": "workspace:*",
     "@deepseek-ai/dsh-typert-protocol": "workspace:*",
-    "semver": "^7.8.5"
+    "semver": "^7.8.5",
+    "yaml": "^2.9.0"
   },
   "devDependencies": {
     "@deepseek-ai/dsh-api-session-controller": "workspace:*",

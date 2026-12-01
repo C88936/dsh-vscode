@@ -25,7 +25,7 @@ export default defineConfig([
     target: 'node20',
     deps: {
       neverBundle: [/^vscode$/, /^node:/, /^@deepseek-ai\//],
-      alwaysBundle: ['semver'],
+      alwaysBundle: ['semver', 'yaml'],
     },
     dts: false,
     sourcemap: true,

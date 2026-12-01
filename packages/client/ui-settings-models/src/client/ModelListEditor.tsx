@@ -83,8 +83,8 @@ export interface ModelListEditorProps {
   reasoningLevelsOnly?: boolean | undefined
   /** Route input types for models absent from the installed catalog. */
   defaultInput?: readonly string[] | undefined
-  /** Whether the route is deployment-owned, so its rows are shown but not edited. */
-  deploymentOwned?: boolean | undefined
+  /** Route capacities displayed when a model has no explicit override. */
+  capacityHints?: Readonly<Partial<Record<CapacityField, string>>>
   /** Whether the user layer currently owns the whole array; absent on a create. */
   overridden?: boolean
   /** Replace the drafted rows. */
@@ -120,8 +120,7 @@ export interface ModelListEditorProps {
  * blank does not read as a model with no capacity at all.
  *
  * These hints match llm-pi-ai's built-in `defaultContextWindow` and
- * `defaultMaxTokens` in decimal K/M notation. Provider overrides are not
- * available to this component and are not reflected in the hints.
+ * `defaultMaxTokens` in decimal K/M notation.
  */
 const CAPACITY_HINT: Readonly<Record<CapacityField, string>> = {
   contextWindow: '1M',
@@ -242,6 +241,10 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
       setFlipped(new Set())
       // A listing may repeat an id; the picker and the list hold each model once.
       setCandidates([...new Map(found.map(model => [model.id, model])).values()])
+    } catch (error) {
+      if (asked === requestKeyRef.current) {
+        setFailure(error instanceof Error && error.message !== '' ? error.message : t('loadFailed'))
+      }
     } finally {
       setBusy(false)
     }
@@ -352,7 +355,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
             : askable ? undefined : t('fetchNeedsBaseUrl')}
           onClick={() => { void fetchModels() }}
         >
-          {busy ? t('fetching') : t('fetchModels')}
+          {busy ? t('fetching') : failure === undefined ? t('fetchModels') : t('retry')}
         </button>
       </div>
       {models.length === 0 ? <p className={styles['modelEmpty']}>{t('modelsEmpty')}</p> : null}
@@ -370,16 +373,16 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
             reasoningLevels={props.reasoningLevels}
             reasoningLevelsOnly={props.reasoningLevelsOnly}
             expanded={expanded}
-            disabled={disabled || props.deploymentOwned === true}
+            disabled={disabled}
             t={t}
             contextWindow={{
               value: capacityText(model, index, 'contextWindow'),
-              placeholder: CAPACITY_HINT.contextWindow,
+              placeholder: props.capacityHints?.contextWindow ?? CAPACITY_HINT.contextWindow,
               onChange: (text) => { editCapacity(index, 'contextWindow', text) },
             }}
             maxTokens={{
               value: capacityText(model, index, 'maxTokens'),
-              placeholder: CAPACITY_HINT.maxTokens,
+              placeholder: props.capacityHints?.maxTokens ?? CAPACITY_HINT.maxTokens,
               onChange: (text) => { editCapacity(index, 'maxTokens', text) },
             }}
             onFieldChange={(field, value) => { patch(index, { [field]: value }) }}
@@ -401,7 +404,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
         <IconPlusOutlineRegular size={14} />
         {t('addModel')}
       </button>
-      {failure !== undefined ? <p className={styles['error']}>{failure}</p> : null}
+      {failure !== undefined ? <p className={styles['error']} role="alert">{failure}</p> : null}
       <Modal
         open={candidates !== undefined}
         onClose={closePicker}

@@ -12,7 +12,7 @@ export interface OpenFileResult {
 }
 
 /** Absolute path test for both POSIX and Windows forms. */
-const ABSOLUTE = /^([A-Za-z]:[\\/]|\/)/u
+const ABSOLUTE = /^(?:[A-Za-z]:[\\/]|\/|\\\\)/u
 
 /**
  * Show text at its line, images in VS Code, and Office/PDF in the system viewer.

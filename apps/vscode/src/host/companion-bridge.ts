@@ -179,6 +179,8 @@ export interface CompanionOptions {
   readonly workspacePath?: string
   /** Additional overlay patches applied above the shipped one. */
   readonly extraOverlays?: readonly string[]
+  /** Deployment baseline overlays applied below the profile patch. */
+  readonly baseOverlayPaths?: readonly string[]
   /** Extra environment for the application (credentials and endpoint). */
   readonly env?: Record<string, string>
   /** Bounded-transfer budgets; defaults apply when the extension names none. */
@@ -277,6 +279,7 @@ export class CompanionBridge {
       ...options.workspacePath === undefined ? {} : { workspacePath: options.workspacePath },
       ...options.runtimePath === undefined ? {} : { runtimePath: options.runtimePath },
       ...options.extraOverlays === undefined ? {} : { extraOverlays: options.extraOverlays },
+      ...options.baseOverlayPaths === undefined ? {} : { baseOverlayPaths: options.baseOverlayPaths },
     })], {
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,

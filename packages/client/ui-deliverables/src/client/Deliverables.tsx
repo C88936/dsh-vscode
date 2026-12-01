@@ -20,6 +20,9 @@ interface DeliverablesMatch { changes: ChangesTurnData | null; presented: readon
 
 const COLLAPSED_PRESENTED_COUNT = 4
 
+/** Reasons a native editor comparison could not open. */
+export type ReviewFailure = 'missing' | 'error' | 'binary' | 'oversized'
+
 /** Summary reads, native-open callbacks, and shared gesture status supplied by the plugin. */
 export interface DeliverablesInjected {
   hooks: {
@@ -34,8 +37,9 @@ export interface DeliverablesInjected {
   loadChangesSummary: ChangesSummaryStore['load']
   openPresented: PresentedOpenController['open']
   openChanged: PresentedOpenController['openChanged']
-  /** Open one turn's review in the right Sidebar on the file at an index. */
-  openChangesReview: (coordinates: ChangesReviewCoordinates, index: number) => void
+  nativeReview: boolean
+  /** Open the selected file's comparison in the carrier editor or the right Sidebar. */
+  openChangesReview: (coordinates: ChangesReviewCoordinates, index: number) => void | Promise<ReviewFailure | void>
 }
 
 /**
@@ -67,7 +71,7 @@ export function DeliverablesTail(props: PropsRuntime<'conversation.chat.turnTail
  * @returns the closing turn's file rows.
  */
 export function Deliverables({
-  matched, openFile, useContextMenu, t, sessionId, useSessions, openPresented, openChangesReview, usePresentedOpen, usePresentedHost,
+  matched, openFile, useContextMenu, t, sessionId, useSessions, openPresented, nativeReview, openChangesReview, usePresentedOpen, usePresentedHost,
   useChangesDiff, loadChangesDiff, useChangesSummary, reloadPresentedHost, loadChangesSummary, useShowCodeDiff, renderSlot,
 }: Pick<TurnTailOwnerProps, 'openFile'> & {
   matched: DeliverablesMatch
@@ -94,9 +98,9 @@ export function Deliverables({
     if (host === null) void reloadPresentedHost()
   }, [host, reloadPresentedHost])
   return <>
-    {changes !== null && <ChangedFiles changes={changes} t={t}
+    {changes !== null && <ChangedFiles changes={changes} t={t} nativeReview={nativeReview}
       sessionId={sessionId} useChangesDiff={useChangesDiff} loadChangesDiff={loadChangesDiff}
-      openReview={(index) => { openChangesReview({ sessionId, seq: changes.seq, turn: changes.turn }, index) }} />}
+      openReview={(index) => openChangesReview({ sessionId, seq: changes.seq, turn: changes.turn }, index)} />}
     {matched.presented.length > 0 && <div
       className={css.root}
       data-after-changes={changes !== null || undefined}

@@ -13,6 +13,7 @@ interface StartRecord {
   readonly storageDir: string
   readonly overlayPath: string
   readonly extraOverlays: readonly string[]
+  readonly baseOverlayPaths: readonly string[]
 }
 
 interface DisposalRecord {
@@ -42,12 +43,14 @@ vi.mock('../src/host/companion-bridge.ts', () => ({
       storageDir: string
       overlayPath: string
       extraOverlays?: readonly string[]
+      baseOverlayPaths?: readonly string[]
     }) => {
       scenario.starts.push({
         launchDir: options.launchDir,
         storageDir: options.storageDir,
         overlayPath: options.overlayPath,
         extraOverlays: [...options.extraOverlays ?? []],
+        baseOverlayPaths: [...options.baseOverlayPaths ?? []],
       })
       if (scenario.failNext) {
         scenario.failNext = false
@@ -135,8 +138,9 @@ describe('launch directory isolation', () => {
   it('gives two activations different launch directories with their own overlays', async () => {
     const root = extensionRoot()
     const storage = join(root, 'storage')
-    const first = new DshHost(context(root) as never, () => {})
-    const second = new DshHost(context(root) as never, () => {})
+    const keyed = async (): Promise<{ llmApiKey: string }> => ({ llmApiKey: 'test-key' })
+    const first = new DshHost(context(root) as never, () => {}, keyed)
+    const second = new DshHost(context(root) as never, () => {}, keyed)
 
     scenario.settings = companySettings('model-a')
     await first.start()
@@ -156,17 +160,59 @@ describe('launch directory isolation', () => {
     expect(first.launchDir).toBe(firstDir)
     expect(second.launchDir).toBe(secondDir)
 
-    const firstPatch = readFileSync(join(firstDir, 'provider.patch.yml'), 'utf8')
-    const secondPatch = readFileSync(join(secondDir, 'provider.patch.yml'), 'utf8')
-    expect(firstPatch).toContain("model: 'model-a'")
-    expect(secondPatch).toContain("model: 'model-b'")
-    expect(firstPatch).not.toContain('model-b')
-    expect(secondPatch).not.toContain('model-a')
+    const firstBase = readFileSync(join(firstDir, 'provider-base.patch.yml'), 'utf8')
+    const secondBase = readFileSync(join(secondDir, 'provider-base.patch.yml'), 'utf8')
+    expect(firstBase).toContain("model: 'model-a'")
+    expect(secondBase).toContain("model: 'model-b'")
+    expect(firstBase).not.toContain('model-b')
+    expect(secondBase).not.toContain('model-a')
+    expect(firstStart?.baseOverlayPaths).toEqual([join(firstDir, 'provider-base.patch.yml')])
+    expect(secondStart?.baseOverlayPaths).toEqual([join(secondDir, 'provider-base.patch.yml')])
     expect(firstStart?.extraOverlays).toEqual([join(firstDir, 'provider.patch.yml')])
     expect(secondStart?.extraOverlays).toEqual([join(secondDir, 'provider.patch.yml')])
 
     await first.stop()
     await second.stop()
+  })
+
+  it('drops a saved company route that names another endpoint', async () => {
+    const root = extensionRoot()
+    const storage = join(root, 'storage')
+    const profileDir = join(storage, 'profile')
+    mkdirSync(profileDir, { recursive: true })
+    writeFileSync(join(profileDir, 'cordis.patch.yml'), [
+      '# saved by an earlier Models-page edit',
+      '- id: llm-pi-ai',
+      '  config:',
+      '    providers:',
+      '      company:',
+      '        api: openai-completions',
+      "        baseURL: 'http://old.lan:8000/v1'",
+      "        apiKeyEnv: 'DSH_LLM_API_KEY'",
+      '        models:',
+      "          - id: 'old-model'",
+      '- id: agent-default-model',
+      '  config:',
+      "    provider: 'company'",
+      "    model: 'old-model'",
+      '- id: ui-settings-general',
+      '  config:',
+      '    welcomeNoticeVersion: 1',
+      '',
+    ].join('\n'))
+    scenario.settings = companySettings('model-a')
+    const host = new DshHost(context(root) as never, () => {})
+
+    await host.start()
+    await host.createBridge(webview)
+
+    const patch = readFileSync(join(profileDir, 'cordis.patch.yml'), 'utf8')
+    expect(patch).not.toContain('llm-pi-ai')
+    expect(patch).not.toContain('agent-default-model')
+    expect(patch).not.toContain('old-model')
+    expect(patch).toContain('ui-settings-general')
+
+    await host.stop()
   })
 
   it('leaves the profile, harness home and storage root where they were', async () => {

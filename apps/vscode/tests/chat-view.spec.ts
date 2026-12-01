@@ -112,6 +112,7 @@ function readyHost(configMismatch = false, model: { provider: string; model: str
   return {
     revision: 1,
     configMismatch,
+    providerSettings: { route: 'company' },
     shellRoot: 'C:/shell',
     storageDir: 'C:/storage',
     onChange: () => () => {},
@@ -170,6 +171,21 @@ describe('DshChatView page requests', () => {
     await view.refresh()
     await vi.waitFor(() => { expect(native.warnings).toHaveLength(1) })
     await vi.waitFor(() => { expect(native.executed).toContain('dsh.selectModel') })
+  })
+
+  it('points an unconfigured non-company route at the chat picker', async () => {
+    native.statusItems.length = 0
+    native.warnings.length = 0
+    native.executed.length = 0
+    native.warningChoice = 'Show chat'
+    onTestFinished(() => { native.warningChoice = undefined })
+    const surface = webviewSurface()
+    const view = new DshChatView({ fsPath: 'C:/extension' } as never, readyHost(false, { provider: 'deepseek-official', model: '', configured: false }) as never, () => {}, {} as never)
+    view.resolveWebviewView(surface.view as never)
+    await view.refresh()
+    await vi.waitFor(() => { expect(native.warnings).toHaveLength(1) })
+    expect(native.warnings[0]).toContain('model picker in the chat')
+    await vi.waitFor(() => { expect(native.executed).toContain('dsh.open') })
   })
 
   it('offers the company setup once when the host has no model', async () => {
@@ -233,6 +249,23 @@ describe('DshChatView page requests', () => {
     surface.send({ type: 'restart-host' })
     await new Promise(resolve => setTimeout(resolve, 10))
     expect(native.executed).not.toContain('dsh.restart')
+  })
+})
+
+describe('DshChatView shell stylesheet', () => {
+  it('reverts the webview preloader defaults so the DSH theme owns the page', async () => {
+    const { surface } = await bind()
+    const reset = surface.view.webview.html.split('@layer vscode-default {')[1]?.split('</style>')[0] ?? ''
+    expect(reset).toContain('body[data-dsh-vscode] { all: revert; }')
+    expect(reset).toContain(':is(img, video, a, code, kbd, blockquote, pre code) { all: revert; }')
+    expect(reset).toContain(':is(input, select, textarea):focus { outline: revert; outline-offset: revert; }')
+  })
+
+  it('colours bare links from the DSH link token after the host colour is reverted', async () => {
+    const { surface } = await bind()
+    expect(surface.view.webview.html).toContain(
+      ':where([data-dsh-vscode] a:any-link) { color: var(--dsw-alias-link, #4176e6); }',
+    )
   })
 })
 

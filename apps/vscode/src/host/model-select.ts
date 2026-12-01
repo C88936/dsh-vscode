@@ -7,22 +7,57 @@
  * @module @deepseek-ai/dsh-vscode/host/model-select
  */
 
+/** Optional capacity limits advertised by one configured API endpoint. */
+export interface CompanyModelCapacity {
+  /** Full context window in tokens. */
+  readonly contextWindow?: number
+  /** Maximum output tokens per request. */
+  readonly maxTokens?: number
+}
+
+/** A listed model and any limits supplied by its endpoint. */
+export interface ListedCompanyModel extends CompanyModelCapacity {
+  /** Endpoint-facing model id. */
+  readonly id: string
+}
+
 /**
- * Model ids from one OpenAI-compatible `/models` response.
+ * Read advertised capacities shared by listing rows and the local cache.
+ * @param value - decoded JSON row.
+ * @returns positive integer capacities supplied by the row.
+ */
+export function readCompanyCapacity(value: unknown): CompanyModelCapacity {
+  if (typeof value !== 'object' || value === null) return {}
+  const row = value as Record<string, unknown>
+  const limits = row.limit as { context?: unknown; output?: unknown } | undefined
+  const provider = row.top_provider as { max_completion_tokens?: unknown } | undefined
+  const capacity = (...values: unknown[]): number | undefined =>
+    values.find((entry): entry is number => typeof entry === 'number' && Number.isSafeInteger(entry) && entry > 0)
+  const contextWindow = capacity(row.contextWindow, row.context_window, row.context_length, limits?.context)
+  const maxTokens = capacity(row.maxOutputTokens, row.max_output_tokens, row.maxTokens,
+    row.max_tokens, row.max_completion_tokens, limits?.output, provider?.max_completion_tokens)
+  return {
+    ...contextWindow === undefined ? {} : { contextWindow },
+    ...maxTokens === undefined ? {} : { maxTokens },
+  }
+}
+
+/**
+ * Models from one OpenAI-compatible `/models` response.
  *
  * Accepts `{ data: [{ id }] }` (the OpenAI shape) and a bare array of ids so a
  * gateway with a minimal models endpoint still works. Ids are trimmed, deduped,
  * and sorted; entries without a usable id are skipped.
  * @param payload - decoded JSON response.
- * @returns every usable model id.
+ * @returns every usable model and its advertised limits.
  */
-export function parseModelIds(payload: unknown): string[] {
+export function parseCompanyModels(payload: unknown): ListedCompanyModel[] {
   const entries = Array.isArray(payload)
     ? payload
     : typeof payload === 'object' && payload !== null && Array.isArray((payload as { data?: unknown }).data)
       ? (payload as { data: unknown[] }).data
       : []
-  const ids = new Set<string>()
+  const models = new Map<string, ListedCompanyModel>()
   for (const entry of entries) {
     const id = typeof entry === 'string'
       ? entry
@@ -30,9 +65,19 @@ export function parseModelIds(payload: unknown): string[] {
         ? (entry as { id: string }).id
         : undefined
     const trimmed = id?.trim()
-    if (trimmed !== undefined && trimmed !== '') ids.add(trimmed)
+    if (trimmed !== undefined && trimmed !== '') {
+      models.set(trimmed, { ...models.get(trimmed), id: trimmed, ...readCompanyCapacity(entry) })
+    }
   }
-  return [...ids].sort((left, right) => left.localeCompare(right))
+  return [...models.values()].sort((left, right) => left.id.localeCompare(right.id))
+}
+
+/**
+ * @param payload - decoded model listing.
+ * @returns sorted, deduplicated model IDs for the selection UI.
+ */
+export function parseModelIds(payload: unknown): string[] {
+  return parseCompanyModels(payload).map(model => model.id)
 }
 
 /**
@@ -45,15 +90,15 @@ export function parseModelIds(payload: unknown): string[] {
  * @param apiKey - stored endpoint key, when one exists.
  * @param implementation - fetch implementation; defaults to the global one.
  * @param timeoutMs - how long the endpoint has to answer.
- * @returns the model ids the endpoint listed.
+ * @returns the models and capacities the endpoint listed.
  * @throws when the endpoint cannot be reached, rejects, or lists no usable model.
  */
-export async function fetchCompanyModels(
+export async function fetchCompanyModelCatalog(
   baseUrl: string,
   apiKey: string | undefined,
   implementation: typeof fetch = fetch,
   timeoutMs = 5_000,
-): Promise<string[]> {
+): Promise<ListedCompanyModel[]> {
   const url = `${baseUrl.replace(/\/+$/u, '')}/models`
   let response: Response
   try {
@@ -71,9 +116,25 @@ export async function fetchCompanyModels(
   } catch (error) {
     throw new Error(`the endpoint did not return JSON (${describe(error)})`)
   }
-  const models = parseModelIds(payload)
+  const models = parseCompanyModels(payload)
   if (models.length === 0) throw new Error('the endpoint listed no model')
   return models
+}
+
+/**
+ * @param baseUrl - configured API endpoint.
+ * @param apiKey - stored endpoint key.
+ * @param implementation - fetch implementation.
+ * @param timeoutMs - listing timeout.
+ * @returns the IDs for the model selector.
+ */
+export async function fetchCompanyModels(
+  baseUrl: string,
+  apiKey: string | undefined,
+  implementation: typeof fetch = fetch,
+  timeoutMs = 5_000,
+): Promise<string[]> {
+  return (await fetchCompanyModelCatalog(baseUrl, apiKey, implementation, timeoutMs)).map(model => model.id)
 }
 
 /** Inputs for one model selection. */

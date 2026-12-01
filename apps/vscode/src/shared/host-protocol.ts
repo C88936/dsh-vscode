@@ -80,11 +80,13 @@ export interface HostActivityCounts {
 }
 
 /**
- * Deployment model configuration the shared host booted with.
+ * Deployment model configuration the running application selects.
  *
- * Every window displays this rather than its own saved settings: the host
- * runs one application, so its route and model are the effective ones even in
- * a window that would launch differently.
+ * Derived from the application's live default-model selection, which a profile
+ * can point at another provider; the launch settings are the fallback before
+ * that service exists. Every window displays this rather than its own saved
+ * settings: the host runs one application, so its selection is the effective
+ * one even in a window that would launch differently.
  */
 export interface HostModelConfig {
   /** Route the application selects, such as `company` or `deepseek-official`. */

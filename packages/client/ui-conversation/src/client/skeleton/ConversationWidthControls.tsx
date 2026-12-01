@@ -6,6 +6,10 @@ import css from './ConversationRoot.module.css'
 const WIDTH_PREF_KEY = 'dsh.conversation.contentWidth'
 /** Floor for a dragged content width; matches the layout center-column minimum. */
 const CONTENT_MIN = 640
+/** Fraction of a narrow column the floor may take before it shrinks with the panel. */
+const CONTENT_FLOOR_RATIO = 0.76
+/** Reading-width ceiling the adaptive and dragged widths never exceed. */
+const CONTENT_MAX = 880
 /** Horizontal room reserved for both handles and their safe edge zones. */
 const CONTENT_EDGE_BUDGET = 176
 const WHEEL_DELTA_LINE = 1
@@ -22,9 +26,12 @@ function readWidthPreference(): number | null {
 
 /** Resolve the width displayed for one measured Conversation column. */
 function resolveContentWidth(columnWidth: number, preference: number | null): number {
-  const max = Math.max(CONTENT_MIN, columnWidth - CONTENT_EDGE_BUDGET)
-  if (preference !== null) return Math.min(Math.max(preference, CONTENT_MIN), max)
-  return Math.max(680, Math.min(columnWidth * 0.64, 880))
+  // A narrow column shrinks the floor with it, so a dragged width can never
+  // exceed the panel the transcript is drawn in.
+  const floor = Math.min(CONTENT_MIN, columnWidth * CONTENT_FLOOR_RATIO)
+  const max = Math.max(floor, columnWidth - CONTENT_EDGE_BUDGET)
+  if (preference !== null) return Math.min(Math.max(preference, floor), max)
+  return Math.max(floor, Math.min(columnWidth * 0.64, CONTENT_MAX))
 }
 
 /**
@@ -180,7 +187,8 @@ export function ConversationWidthControls({ container, phase }: ConversationWidt
 
   const onStart = useCallback((): number => {
     if (container === null) return 680
-    return resolveContentWidth(container.offsetWidth, readWidthPreference())
+    const displayed = Number.parseFloat(getComputedStyle(container).getPropertyValue('--dsh-chat-content-width-resolved'))
+    return displayed > 0 ? displayed : resolveContentWidth(container.offsetWidth, readWidthPreference())
   }, [container])
   const onDrag = useCallback((width: number): void => {
     if (container === null) return

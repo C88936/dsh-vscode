@@ -8,8 +8,8 @@
 
 import type { IndexInjection } from '@deepseek-ai/dsh-host-webserver'
 import {
-  DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_ROLES, FONT_SIZE_SPECS, fontFamilyVariable, normalizeFontFamily,
-  type FontFamilies, type FontSizes, type ThemePreference,
+  CODEX_STYLE_ATTRIBUTE, DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_ROLES, FONT_SIZE_SPECS, fontFamilyVariable, normalizeFontFamily,
+  type AppearancePreset, type FontFamilies, type FontSizes, type ThemePreference,
 } from './theme-settings.ts'
 
 const LIGHT_BACKGROUND = '#fff'
@@ -25,7 +25,7 @@ function bootThemeStyle(preference: ThemePreference): string {
 }
 
 /** Build the body script that installs the palette selector and font variables. */
-function bootThemeBodyScript(preference: ThemePreference, fontSizes: FontSizes, fontFamilies: FontFamilies): string {
+function bootThemeBodyScript(preference: ThemePreference, fontSizes: FontSizes, fontFamilies: FontFamilies, appearancePreset: AppearancePreset): string {
   const sizes = FONT_ROLES.map(role =>
     `\n  document.body.style.setProperty(${JSON.stringify(FONT_SIZE_SPECS[role].variable)}, ${JSON.stringify(`${fontSizes[role]}px`)})`).join('')
   const families = FONT_ROLES.flatMap((kind) => {
@@ -39,6 +39,7 @@ function bootThemeBodyScript(preference: ThemePreference, fontSizes: FontSizes, 
     && matchMedia('(prefers-color-scheme: dark)').matches
   const dark = preference === 'dark' || systemDark
   document.documentElement.dataset.dsThemeSource = preference
+  document.body.toggleAttribute(${JSON.stringify(CODEX_STYLE_ATTRIBUTE)}, ${appearancePreset === 'codex'})
   document.body.toggleAttribute('data-ds-dark-theme', dark)${sizes}${families}
 })()`
 }
@@ -50,15 +51,17 @@ function bootThemeBodyScript(preference: ThemePreference, fontSizes: FontSizes, 
  * @param preference - Current Host-backed built-in preference.
  * @param fontSizes - Current Host-backed font sizes in px by role.
  * @param fontFamilies - Current Host-backed font lists; each is normalized before embedding.
+ * @param appearancePreset - Current Host-backed appearance preset.
  * @returns head and body script rows in execution order.
  */
 export function bootThemeInjections(
   preference: ThemePreference = DEFAULT_PREFERENCE,
   fontSizes: FontSizes = DEFAULT_FONT_SIZES,
   fontFamilies: FontFamilies = { text: '', code: '', terminal: '' },
+  appearancePreset: AppearancePreset = 'default',
 ): IndexInjection[] {
   return [
     { kind: 'style', text: bootThemeStyle(preference) },
-    { kind: 'script', placement: 'body', text: bootThemeBodyScript(preference, fontSizes, fontFamilies) },
+    { kind: 'script', placement: 'body', text: bootThemeBodyScript(preference, fontSizes, fontFamilies, appearancePreset) },
   ]
 }

@@ -41,7 +41,7 @@ kind: "package-reference"
 
 Host 配置 `credentialOnboarding` 默认为 `true`。Electron preload 标记会抑制自动凭证引导和 Web 欢迎须知；模型设置页与显式 API Key 编辑仍然可用。[账号插件](../ui-settings-account/README.zh.md#desktop-onboarding)负责 Desktop 引导。其他原生壳可以通过 `credentialOnboarding: false` 仅禁用凭证步骤。该字段是 volatile 字段，经插件的[同步 Config](../modules/README.zh.md#synced-plugin-configuration) 送达浏览器：修改决定尚未挂载的凭证步骤是否自动打开，已挂载的步骤保留其决定，因此已打开的步骤不会被收回。浏览器未收到值时使用 `true`。该字段是配置，不是持久化的完成标记。
 
-Host 配置 `deploymentOwnedRoute` 指定 carrier 在生成的启动覆盖层中配置的那一条提供商路由；它默认未设置，并通过同一个页面引导载荷发布。只有 provider ID 与该路由相等的卡片才以只读方式渲染：其端点、所用模型 ID 与模型上限显示部署值，模型目录标注 **Set by the deployment**，会重写该列表的操作（添加、删除、重排、恢复默认）不可用。端点发现仍然可用，因为它只读取端点；每个候选都提供**使用此模型**，通过 carrier 的 `setProviderModel` 页面传输钩子把该 ID 保存到 carrier 的部署设置——对 VS Code carrier 而言是全局 `dsh.llmModel`——绝不写入 profile。随后卡片会显示已保存的模型，carrier 既有的已保存/已生效提示会提供启用它所需的重启；没有该钩子时列表保持只读，卡片会说明保存需要 carrier。就地提示会指明真正拥有这些值的设置——对 VS Code carrier 而言是 `dsh.llmBaseUrl`、`dsh.llmModel`、`dsh.llmContextWindow` 与 `dsh.llmMaxTokens`——因为 profile 对这些值的修改会被覆盖层压过，配置编辑器也会拒绝写入。API 密钥输入仍然可用，因为凭据值存放在 SecretStorage 中。其他路由（包括用户手工声明的自定义路由与适配器自带的路由）都保留可编辑的端点，显示自己的用户层模型，并且发现、添加与重排均可用。Web 与 Desktop 从不设置该选项；选项缺失时不锁定任何路由。
+Host 配置项 `deploymentOwnedRoute` 指定由载体提供的路由。该路由的端点和凭据引用来自载体配置，因此在模型页只读。模型列表和单模型参数均可编辑。获取模型失败时会显示错误，并提供重试。用户编辑保存在部署基线之上的配置层。Web 和桌面版不设置此选项。
 
 ### API 密钥
 
@@ -154,7 +154,7 @@ Models 页面包含 **DeepSeek 账号**（`deepseek-account`，英文为 **DeepS
 - **目录选择框列出的是路由标识符**：`moonshotai`、`zai` 等 pi-ai catalog id 原样显示，没有产品名、别名或搜索。一个把自定义表单作为置顶项的可搜索选择器可以取代方式切换；前提是目录先携带显示名称。
 - **询问覆盖 OpenAI 兼容、Anthropic Messages 与 Gemini API 端点**：OpenAI 协议接受标准 `data` 数组或富信息 `models` 对象，Anthropic 与 Gemini 则使用各自的原生模型列表路由；其余协议会报告自己无法被询问，其模型需手工填写。
 - **未声明的存活路由无处渲染**：未附带可配置提供方声明即注册的路由没有 settings 地址；它在各选择器中仍然可见，但不会出现在本页的行里。
-- **部署归属依据路由身份**：`deploymentOwnedRoute` 只标记 carrier 实际配置的那条路由；适配器的 `declared` 报告只表示该路由没有内置目录条目，从不表示部署归属。未设置该选项的 carrier 让所有路由保持可编辑，但配置编辑器仍会拒绝写入其覆盖层接管的内容。保存发现的部署模型需要 carrier 的 `setProviderModel` 钩子；未安装该钩子的页面（例如直连的 Web 应用）只以只读方式显示列表。
+- **部署基线归载体、修改归 profile**：`deploymentOwnedRoute` 只标记载体实际配置的那条路由；适配器的 `declared` 报告只表示该路由没有内置目录条目，从不表示部署归属。载体每次启动都会按自己的端点刷新基线，但一旦 profile 保存过这条路由，profile 就会整体替换基线：之后端点或端点列表的变化不会再合并进来，需要在本页重新获取或恢复默认。
 
 <a id="dev-note"></a>
 ### 开发备注

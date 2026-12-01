@@ -11,6 +11,11 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-theme/client'
 import { ThemeRuntime } from '@deepseek-ai/dsh-client-ui-theme/client'
 
+const defaultSettings: ThemeSettings = {
+  preference: 'system', appearancePreset: 'default', fontSize: 14, codeFontSize: 11, terminalFontSize: 13,
+  textFontFamily: '', codeFontFamily: '', terminalFontFamily: '',
+}
+
 const make = (host = stubConfigForm<ThemeSettings>()): {
   ctx: Context
   theme: ThemeRuntime
@@ -45,7 +50,7 @@ describe('ThemeRuntime', () => {
       expect({ preference: theme.getTheme().preference, palette: theme.getTheme().active.colorScheme }).toMatchSnapshot()
       expect(events).toEqual([])
       host.publish({ status: 'ready', value: {
-        preference: 'light', fontSize: 14, codeFontSize: 13, terminalFontSize: 13,
+        preference: 'light', appearancePreset: 'default', fontSize: 14, codeFontSize: 13, terminalFontSize: 13,
         textFontFamily: '', codeFontFamily: '', terminalFontFamily: '',
       }, revision: 1, writable: true })
       expect(theme.getTheme().preference).toBe('light')
@@ -123,7 +128,7 @@ describe('ThemeRuntime', () => {
 
   it('adopts a published Host font size without writing it back', () => {
     const { theme, events, host } = make()
-    host.publish({ status: 'ready', value: { preference: 'system', fontSize: 12, codeFontSize: 15, terminalFontSize: 18, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' }, revision: 1, writable: true })
+    host.publish({ status: 'ready', value: { preference: 'system', appearancePreset: 'default', fontSize: 12, codeFontSize: 15, terminalFontSize: 18, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' }, revision: 1, writable: true })
     expect(theme.getTheme().fontSizes).toEqual({ text: 12, code: 15, terminal: 18 })
     expect(events).toHaveLength(1)
     expect(host.set).not.toHaveBeenCalled()
@@ -151,12 +156,45 @@ describe('ThemeRuntime', () => {
     expect(host.set).toHaveBeenLastCalledWith('terminalFontFamily', '')
   })
 
+  it('publishes the accepted appearance without altering the configured fonts', async () => {
+    const { theme, host, events } = make()
+    const settings = { ...defaultSettings, codeFontFamily: 'Iosevka', fontSize: 16 }
+    host.publish({ status: 'ready', value: settings, revision: 1, writable: true })
+    const before = theme.getTheme()
+    await theme.setAppearancePreset('codex')
+    expect(host.set).toHaveBeenCalledExactlyOnceWith('appearancePreset', 'codex')
+    expect(theme.getTheme()).toBe(before)
+
+    host.publish({ value: { ...settings, appearancePreset: 'codex' }, revision: 2 })
+    expect(theme.getTheme()).toMatchObject({
+      appearancePreset: 'codex', fontSizes: before.fontSizes, fontFamilies: before.fontFamilies,
+    })
+    expect(events).toHaveLength(2)
+  })
+
+  it('keeps the current appearance while consecutive preset writes settle', async () => {
+    const { theme, host, events } = make()
+    const first = Promise.withResolvers<boolean>()
+    const last = Promise.withResolvers<boolean>()
+    host.set.mockReturnValueOnce(first.promise).mockReturnValueOnce(last.promise)
+    const codex = theme.setAppearancePreset('codex')
+    const reset = theme.setAppearancePreset('default')
+    host.publish({ value: { ...defaultSettings, appearancePreset: 'codex' }, revision: 1 })
+    first.resolve(true)
+    await codex
+    expect(theme.getTheme().appearancePreset).toBe('default')
+    host.publish({ value: defaultSettings, revision: 2 })
+    last.resolve(true)
+    await reset
+    expect(events).toHaveLength(0)
+  })
+
   it('adopts published Host font lists, normalizing hand-edited values, without writing them back', () => {
     const { theme, events, host } = make()
-    host.publish({ status: 'ready', value: { preference: 'system', fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: 'Inter', codeFontFamily: '"Fira Code"', terminalFontFamily: '' }, revision: 1, writable: true })
+    host.publish({ status: 'ready', value: { preference: 'system', appearancePreset: 'default', fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: 'Inter', codeFontFamily: '"Fira Code"', terminalFontFamily: '' }, revision: 1, writable: true })
     expect(theme.getTheme().fontFamilies).toEqual({ text: '"Inter"', code: '"Fira Code"', terminal: '' })
     expect(events).toHaveLength(1)
-    host.publish({ value: { preference: 'system', fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: '"Inter"', codeFontFamily: 'Fira Code', terminalFontFamily: '' }, revision: 2 })
+    host.publish({ value: { preference: 'system', appearancePreset: 'default', fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: '"Inter"', codeFontFamily: 'Fira Code', terminalFontFamily: '' }, revision: 2 })
     expect(events).toHaveLength(1)
     expect(host.set).not.toHaveBeenCalled()
   })
@@ -179,17 +217,17 @@ describe('ThemeRuntime', () => {
 
   it('adopts a published Host section without writing it back', () => {
     const { theme, events, host } = make()
-    host.publish({ status: 'ready', value: { preference: 'dark', fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' }, revision: 1, writable: true })
+    host.publish({ status: 'ready', value: { preference: 'dark', appearancePreset: 'default', fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' }, revision: 1, writable: true })
     expect(theme.getTheme().preference).toBe('dark')
     expect(events).toHaveLength(1)
     expect(host.set).not.toHaveBeenCalled()
-    host.publish({ value: { preference: 'dark', fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' }, revision: 2 })
+    host.publish({ value: { preference: 'dark', appearancePreset: 'default', fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' }, revision: 2 })
     expect(events).toHaveLength(1)
   })
 
   it('holds its own changes while writes are pending, then converges on the durable section', async () => {
     const { theme, host } = make()
-    const section = { preference: 'system' as const, fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' }
+    const section = defaultSettings
     host.publish({ status: 'ready', value: section, revision: 1, writable: true })
     const write = Promise.withResolvers<boolean>()
     host.set.mockReturnValue(write.promise)
@@ -204,7 +242,7 @@ describe('ThemeRuntime', () => {
 
   it('adopts a section already standing at construction', () => {
     const host = stubConfigForm<ThemeSettings>()
-    host.publish({ status: 'ready', value: { preference: 'dark', fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' }, revision: 1, writable: true })
+    host.publish({ status: 'ready', value: { preference: 'dark', appearancePreset: 'default', fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' }, revision: 1, writable: true })
     const { theme } = make(host)
     expect(theme.getTheme().preference).toBe('dark')
   })

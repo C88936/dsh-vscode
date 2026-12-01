@@ -17,6 +17,7 @@ import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import * as NativeToolFs from '@deepseek-ai/dsh-tool-fs'
 import * as EncodedSource from '@deepseek-ai/dsh-tool-fs-encoded-source'
@@ -33,6 +34,8 @@ const BUNDLE_DIR = fileURLToPath(new URL('../../../../apps/vscode/deploy/encoded
 
 /** The shipped Web bundle, whose presets the bundle layer rewrites. */
 const WEB_APP_DIR = fileURLToPath(new URL('../../../../packages/bundle/web-app/', import.meta.url))
+
+const VSCODE_PRESETS = fileURLToPath(new URL('../../../../apps/vscode/profile/encoded-source.patch.yml', import.meta.url))
 
 /** Chinese fixture text every assertion reads. */
 const TEXT = '第一行 中文标题\n第二行 普通内容\n'
@@ -61,6 +64,7 @@ async function writeComposition(root: string, toolRows = true): Promise<{ config
   await writeFile(join(cwd, 'src.cs'), encodeUtf8(TEXT))
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, JSON.stringify([
+    { name: '@deepseek-ai/dsh-session-projection' },
     { name: '@deepseek-ai/dsh-system-prompt' },
     { name: '@deepseek-ai/dsh-tools' },
     { name: '@deepseek-ai/dsh-tool-executor-native' },
@@ -93,6 +97,7 @@ async function bootComposition(
   await booted.plugin(Loader)
   booted.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
+    ['@deepseek-ai/dsh-session-projection', SessionProjectionRegistry],
     ['@deepseek-ai/dsh-system-prompt', SystemPrompt],
     ['@deepseek-ai/dsh-tools', ToolRuntime],
     ['@deepseek-ai/dsh-tool-executor-native', NativeToolExecutor],
@@ -202,8 +207,11 @@ describe('encoded source through a real Loader composition', () => {
 })
 
 describe('shipped bundle files', () => {
-  it('composes the preset layer into both shipped presets', async () => {
-    const presetLayer = loadOverlayPatches('dsh', join(BUNDLE_DIR, 'presets.patch.yml')) ?? []
+  it.each([
+    { path: join(BUNDLE_DIR, 'presets.patch.yml'), presets: ['standard', 'ptc'] },
+    { path: VSCODE_PRESETS, presets: ['standard', 'ptc', 'cordis'] },
+  ])('replaces the file tools in $presets while preserving other preset rows', ({ path, presets }) => {
+    const presetLayer = loadOverlayPatches('dsh', path) ?? []
     // Both layers must mount the same plugin config: the preset layer is
     // regenerated from the shipped presets, so a change to the top-level row
     // would otherwise drift silently.
@@ -213,7 +221,7 @@ describe('shipped bundle files', () => {
       .find(entry => entry.id === 'tool-fs-encoded-source')
     const topConfig = topEntry?.config as Record<string, unknown> | undefined
     expect(topConfig).toBeDefined()
-    for (const preset of ['standard', 'ptc']) {
+    for (const preset of presets) {
       const shipped = loadOverlayPatches('dsh', join(WEB_APP_DIR, 'presets', `${preset}.patch.yml`)) ?? []
       const composed = composeEntries([shipped, presetLayer])
       const row = composed.find(entry => entry.id === `preset-${preset}`)
@@ -225,7 +233,8 @@ describe('shipped bundle files', () => {
         if (plugin.id === 'tool-fs-search') expectedIds.push('tool-fs-encoded-source')
       }
       expect(plugins.map(plugin => plugin.id)).toEqual(expectedIds)
-      expect(plugins.find(plugin => plugin.id === 'tool-fs')?.config).toEqual({ read: false })
+      const nativeFs = (shippedPlugins.find(plugin => plugin.id === 'tool-fs') as { config?: object } | undefined)?.config
+      expect(plugins.find(plugin => plugin.id === 'tool-fs')?.config).toEqual({ ...nativeFs, read: false })
       expect(plugins.find(plugin => plugin.id === 'tool-fs-search')?.disabled).toBe(true)
       expect(plugins.find(plugin => plugin.id === 'tool-fs-encoded-source')?.config).toEqual(topConfig)
     }

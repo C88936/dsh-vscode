@@ -6,7 +6,7 @@
  * @module @deepseek-ai/dsh-vscode/view/chat-view
  */
 import { randomBytes } from 'node:crypto'
-import { join } from 'node:path'
+import { basename, isAbsolute, join } from 'node:path'
 import * as vscode from 'vscode'
 import type { DshHost, HostBridge, HostSnapshot } from '../host/host.ts'
 import type { WebviewBootPayload } from '../host/bridge.ts'
@@ -25,6 +25,7 @@ type HostOpenMessage =
     readonly id: number
     readonly request: { readonly address: string; readonly path?: string; readonly line?: number }
   }
+  | { readonly type: 'reveal-skill-file'; readonly id: number; readonly path: string }
   | { readonly type: 'open-external'; readonly id: number; readonly url: string }
   | { readonly type: 'open-diff'; readonly id: number; readonly request: DiffRequest }
 
@@ -143,11 +144,11 @@ export class DshChatView implements vscode.WebviewViewProvider {
   }
 
   /**
-   * Re-read the running deployment model after a saved settings change.
+   * Re-read the model the running application selects.
    *
-   * The host keeps the model it launched with, so the new value is shown as a
-   * difference until the user restarts; the status bar and the view header
-   * both carry that state.
+   * The host answers with its live default-model selection, so the status bar
+   * reports what runs rather than the deployment route a window saved; a
+   * window whose saved settings differ still shows that difference.
    */
   refreshModelStatus(): void {
     void this.reportModelConfig()
@@ -258,6 +259,21 @@ export class DshChatView implements vscode.WebviewViewProvider {
             ok = false
             error = describe(failure)
           }
+        }
+        break
+      }
+      case 'reveal-skill-file': {
+        try {
+          if (!isAbsolute(message.path) || basename(message.path).toUpperCase() !== 'SKILL.MD') {
+            throw new Error('Only an absolute SKILL.md path can be shown.')
+          }
+          const uri = vscode.Uri.file(message.path)
+          const stat = await vscode.workspace.fs.stat(uri)
+          if ((stat.type & vscode.FileType.File) === 0) throw new Error('The skill file could not be found.')
+          await vscode.commands.executeCommand('revealFileInOS', uri)
+        } catch (failure) {
+          ok = false
+          error = describe(failure)
         }
         break
       }
@@ -447,16 +463,27 @@ export class DshChatView implements vscode.WebviewViewProvider {
       return
     }
     const mismatch = this.host.configMismatch
+    const companyRoute = config.provider === this.host.providerSettings.route
     this.modelStatus ??= vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100)
     this.modelStatus.text = modelStatusText(config, mismatch)
     this.modelStatus.tooltip = config.configured
       ? `DSH runs ${config.provider}${config.model === '' ? '' : ` with ${config.model}`}${mismatch ? '; this window has a different launch configuration or extension version' : ''}`
-      : 'DSH has no company model selected. Fetch the model list and choose one.'
+      : companyRoute
+        ? 'DSH has no company model selected. Fetch the model list and choose one.'
+        : 'DSH has no model selected. Choose one from the model picker in the chat.'
     this.modelStatus.command = 'dsh.selectModel'
     this.modelStatus.show()
     if (this.view !== undefined) this.view.description = this.modelStatus.text
     if (config.configured || this.modelNoticeShown) return
     this.modelNoticeShown = true
+    if (!companyRoute) {
+      const choice = await vscode.window.showWarningMessage(
+        'DSH has no model selected yet. Choose one from the model picker in the chat.',
+        'Show chat',
+      )
+      if (choice !== undefined) await vscode.commands.executeCommand('dsh.open')
+      return
+    }
     const choice = await vscode.window.showWarningMessage(
       'DSH has no company model selected yet. Fetch the available models and choose one.',
       'Select a model',
@@ -471,7 +498,9 @@ export class DshChatView implements vscode.WebviewViewProvider {
     const bootstrap = this.view?.webview.asWebviewUri(
       vscode.Uri.file(join(this.extensionUri.fsPath, 'lib', 'webview.iife.js')),
     ).toString() ?? ''
-    const boot = JSON.stringify({ ...payload, nonce }).replaceAll('<', '\\u003c')
+    const launchWorkspacePath = this.host.workspaceBinding
+    const projectPath = vscode.workspace.workspaceFolders?.find(folder => folder.uri.fsPath === launchWorkspacePath)?.uri.fsPath ?? null
+    const boot = JSON.stringify({ ...payload, nonce, projectPath, launchWorkspacePath }).replaceAll('<', '\\u003c')
     const links = payload.styles.map(href => `<link rel="stylesheet" href="${href}">`).join('\n')
     return `<!DOCTYPE html>
 <html lang="en">
@@ -481,9 +510,24 @@ export class DshChatView implements vscode.WebviewViewProvider {
 ${links}
 <!-- VS Code's webview view defaults inherit the host scrollbar colors, which
      suppress the DSH WebKit scrollbar skin; the shell needs the auto value. -->
-<style>html { scrollbar-color: auto; }</style>
+<style>
+  html { scrollbar-color: auto; }
+  /* The webview preloader prepends its own @layer vscode-default content sheet into this
+     page: body inset and text face, link and keycap colours, code chips, blockquote fill,
+     media caps, and focus outlines. DSH renders a whole application, so the page reverts
+     those element defaults to the browser's own; joining the host's layer and following it
+     in source order settles the tie, while DSH's unlayered rules keep winning. */
+  @layer vscode-default {
+    body[data-dsh-vscode] { all: revert; }
+    [data-dsh-vscode] :is(img, video, a, code, kbd, blockquote, pre code) { all: revert; }
+    [data-dsh-vscode] :is(input, select, textarea):focus { outline: revert; outline-offset: revert; }
+  }
+  /* No DSH sheet colours a bare link, so the reverted user agent colour is replaced
+     here; a component's own link colour still outranks the zero-specificity selector. */
+  :where([data-dsh-vscode] a:any-link) { color: var(--dsw-alias-link, #4176e6); }
+</style>
 </head>
-<body>
+<body data-dsh-vscode>
 <div id="root"></div>
 <script nonce="${nonce}">globalThis.__DSH_BOOT_PAYLOAD__ = ${boot};</script>
 <script nonce="${nonce}" src="${bootstrap}"></script>
@@ -548,8 +592,11 @@ function describe(error: unknown): string {
  */
 function isHostOpenMessage(value: unknown): value is HostOpenMessage {
   if (typeof value !== 'object' || value === null) return false
-  const message = value as { type?: unknown; id?: unknown; url?: unknown; request?: unknown }
+  const message = value as { type?: unknown; id?: unknown; url?: unknown; path?: unknown; request?: unknown }
   if (typeof message.id !== 'number' || !Number.isInteger(message.id)) return false
+  if (message.type === 'reveal-skill-file') {
+    return typeof message.path === 'string'
+  }
   if (message.type === 'open-external') return typeof message.url === 'string'
   if (message.type === 'open-diff') {
     if (typeof message.request !== 'object' || message.request === null) return false

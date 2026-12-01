@@ -143,13 +143,19 @@ The temporary directory is removed in a `finally` block, so success, failure, an
 
 The three guidance sections keep the text the replaced tools register, and each renders only while its tool is visible in the current scope:
 
+##### Read guidance
+
 ```markdown
 Use the read tool — not shell commands like cat — to inspect text files. Use offset and limit to continue reading large files.
 ```
 
+##### Grep guidance
+
 ```markdown
 Use the grep tool — not shell grep or rg — to search file contents. Use read on a matched file when you need surrounding context.
 ```
+
+##### Glob guidance
 
 ```markdown
 Use the glob tool — not shell find — to discover files by path pattern.
@@ -167,7 +173,7 @@ Prefix-stable while the visible tool set and guidance text are unchanged; dispos
 
 #### What the model sees
 
-`read`, `grep`, and `glob` keep their names, argument schemas, and descriptions, with one deliberate edit: `read` no longer says "UTF-8", because it now reads text in the configured encodings. `grep` still advertises its inline match cap and spill recovery.
+The model sees the same [`read`, `grep`, and `glob` schemas](../../../docs/tool-catalog.md#deepseek-aidsh-tool-fs) as the native suite, with one deliberate edit: `read` no longer says "UTF-8", because it now reads text in the configured encodings. `grep` still advertises its inline match cap and spill recovery.
 
 #### Token effect
 

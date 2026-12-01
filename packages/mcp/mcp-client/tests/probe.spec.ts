@@ -84,9 +84,12 @@ describe('probeServer', () => {
     mockListTools.mockResolvedValue(page(['add', 'greet']))
   })
 
-  it('answers with the server identity and paginated tool names, then closes', async () => {
+  it('answers with the server identity and paginated tool summaries, then closes', async () => {
     mockListTools
-      .mockResolvedValueOnce(page(['add'], 'cursor-1'))
+      .mockResolvedValueOnce({
+        tools: [{ name: 'add', description: 'Add two numbers.', inputSchema: { type: 'object' } }],
+        nextCursor: 'cursor-1',
+      })
       .mockResolvedValueOnce(page(['greet']))
     const result = await probeServer(new Context(), httpConfig())
     expect(result).toEqual({
@@ -94,6 +97,7 @@ describe('probeServer', () => {
       closeConfirmed: true,
       serverInfo: { name: 'fixture', version: '1.0.0' },
       toolNames: ['add', 'greet'],
+      tools: [{ name: 'add', description: 'Add two numbers.' }, { name: 'greet' }],
       truncated: false,
       durationMs: anyNumber,
     })

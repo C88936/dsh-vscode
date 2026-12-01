@@ -29,11 +29,14 @@ import type { SharedHostBridge } from './shared-bridge.ts'
 import { createHostToken, resolveHostEndpoint } from '../shared/host-endpoint.ts'
 import { credentialEnv, type LaunchCredentials } from './env.ts'
 import { officeComposition } from './office.ts'
-import { providerPatch } from './provider.ts'
+import { providerPatch, providerBasePatch } from './provider.ts'
+import { resolveCompanyModels } from './company-models.ts'
+import { reconcileCompanyProvider } from './profile-route.ts'
 import { UNCONFIGURED_MODEL_ID } from './settings.ts'
 import { writeModelGate } from './model-gate.ts'
-import { providerEnv, PROVIDER_DEFAULTS, launchModelConfig, selectedProviderKey, type ProviderSettings } from './settings.ts'
+import { providerEnv, PROVIDER_DEFAULTS, companyRouteReady, launchCompanyCredential, launchModelConfig, selectedProviderKey, type ProviderSettings } from './settings.ts'
 import type { HostModelConfig } from '../shared/host-protocol.ts'
+import { liveModelConfig } from '../shared/model-config.ts'
 import { pluginsPatch, type LocalPlugin } from './plugins.ts'
 import { runInTerminal } from './terminal.ts'
 import { openFileInEditor } from './editor.ts'
@@ -405,9 +408,15 @@ export class DshHost {
         const provider = this.providerSettings
         const overlays = this.generatedOverlays(launchDir, provider, this.localPlugins)
         const credentials = await this.credentials(provider.baseUrl)
+        const providerBase = await this.providerBaseOverlay(
+          launchDir,
+          provider,
+          launchCompanyCredential(provider, credentials),
+        )
         bridge = await CompanionBridge.start({
           extensionPath: this.extension.extensionUri.fsPath,
           ...overlays.length === 0 ? {} : { extraOverlays: overlays },
+          ...providerBase === undefined ? {} : { baseOverlayPaths: [providerBase] },
           env: {
             ...credentialEnv(credentials),
             DSH_VSCODE_SHELL_BACKEND: configured('terminalBackend') ?? 'local',
@@ -547,6 +556,11 @@ export class DshHost {
           try {
             const overlays = this.generatedOverlays(launchDir, provider, plugins)
             const credentials = await this.credentials(provider.baseUrl)
+            const providerBase = await this.providerBaseOverlay(
+              launchDir,
+              provider,
+              launchCompanyCredential(provider, credentials),
+            )
             await startSharedHostProcess({
               extensionPath: this.extension.extensionUri.fsPath,
               storageDir: this.storageDir,
@@ -556,6 +570,7 @@ export class DshHost {
               cwd: root,
               workspacePath: root,
               ...overlays.length === 0 ? {} : { extraOverlays: overlays },
+              ...providerBase === undefined ? {} : { baseOverlayPaths: [providerBase] },
               env: {
                 ...credentialEnv(credentials),
                 DSH_VSCODE_SHELL_BACKEND: terminal,
@@ -669,7 +684,8 @@ export class DshHost {
   async modelConfig(): Promise<HostModelConfig> {
     const bridge = this.sharedBridge
     if (this.sharedMode && bridge !== undefined) return await bridge.modelConfig()
-    return launchModelConfig(this.providerSettings)
+    const live = this.application === undefined ? undefined : liveModelConfig(this.application.ctx)
+    return live ?? launchModelConfig(this.providerSettings)
   }
 
   /**
@@ -851,7 +867,11 @@ export class DshHost {
   }
 
   /**
-   * Write the private-provider overlay when one is configured.
+   * Write the top overlay for the private deployment.
+   *
+   * It names the deployment-owned route to the Models page and, until a model
+   * is configured, inserts the placeholder gate; the route config itself is the
+   * baseline written by {@link providerBaseOverlay}.
    * @param launchDir - the activation's launch directory.
    * @param settings - provider settings captured for this launch.
    * @returns the overlay path, or undefined for the DeepSeek route.
@@ -867,7 +887,54 @@ export class DshHost {
     if (patch === undefined) return undefined
     const path = join(launchDir, 'provider.patch.yml')
     writeFileSync(path, patch)
-    this.log(`dsh: provider route ${settings.route} -> ${redactProviderUrl(settings.baseUrl)} (${settings.model})`)
+    this.log(`dsh: provider overlay names ${settings.route} as deployment-owned on the Models page`)
+    return path
+  }
+
+  /**
+   * Write the deployment baseline that mounts the private route.
+   *
+   * The baseline sits below the profile patch, so a Models-page edit replaces
+   * the route instead of failing as overridden. Its model list is the endpoint's
+   * current listing when the key can read one, and the last listing otherwise.
+   * @param launchDir - the activation's launch directory.
+   * @param settings - provider settings captured for this launch.
+   * @param apiKey - stored endpoint key, when one exists.
+   * @returns the baseline path, or undefined for the DeepSeek route.
+   * @throws when the provider settings are incomplete or invalid.
+   */
+  private async providerBaseOverlay(
+    launchDir: string,
+    settings: ProviderSettings,
+    apiKey: string | undefined,
+  ): Promise<string | undefined> {
+    if (settings.mode === 'deepseek') return undefined
+    const companyReady = companyRouteReady(settings, apiKey)
+    const resolved = await resolveCompanyModels({
+      settings,
+      apiKey,
+      cachePath: join(this.extension.globalStorageUri.fsPath, 'provider-models.json'),
+      log: this.log,
+    })
+    const patch = providerBasePatch(settings, resolved.models, companyReady, resolved.catalog)
+    if (patch === undefined) return undefined
+    const path = join(launchDir, 'provider-base.patch.yml')
+    writeFileSync(path, patch)
+    reconcileCompanyProvider({
+      profilePatchPath: join(this.storageDir, 'profile', 'cordis.patch.yml'),
+      route: settings.route,
+      baseline: patch,
+      automaticOutputBudget: settings.maxTokens === 0,
+      advertisedOutputModels: resolved.catalog?.filter(model => model.maxTokens !== undefined).map(model => model.id) ?? [],
+      retiredModels: resolved.retiredModels ?? [],
+      companyDefault: companyReady,
+      log: this.log,
+    })
+    this.log(
+      `dsh: provider baseline ${settings.route} -> ${redactProviderUrl(settings.baseUrl)} `
+      + `(${resolved.models.length === 0 ? settings.model : resolved.models.join(', ')}; ${resolved.source};`
+      + ` ${companyReady ? 'pinned as the default' : 'not pinned: no credential'})`,
+    )
     return path
   }
 
@@ -883,6 +950,7 @@ export class DshHost {
     const provider = this.providerSettings
     const plugins = this.localPlugins
     const credentials = await this.credentials(provider.baseUrl)
+    const apiKey = launchCompanyCredential(provider, credentials)
     // The extension owns an isolated Harness home: sharing the installed
     // product's home mixes storage schemas from a different release into this
     // tree, which the storage domain refuses at open.
@@ -899,12 +967,18 @@ export class DshHost {
       // failure here is covered by the same cleanup as a failed boot.
       const launchDir = this.launchDir
       const root = this.plannedWorkspace()
+      const providerBase = await this.providerBaseOverlay(
+        launchDir,
+        provider,
+        apiKey,
+      )
       const overlays = this.generatedOverlays(launchDir, provider, plugins)
       this.notify()
       const app = await bootDsh({
         extensionPath,
         storageDir: this.extension.globalStorageUri.fsPath,
         overlayPath,
+        ...providerBase === undefined ? {} : { baseOverlayPaths: [providerBase] },
         ...overlays.length === 0 ? {} : { extraOverlays: overlays },
         cwd: root,
         workspacePath: root,

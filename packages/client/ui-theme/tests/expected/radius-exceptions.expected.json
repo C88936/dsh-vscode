@@ -45,5 +45,8 @@
     ".keyBadge: border-radius: 10px",
     ".unbound: border-radius: 10px",
     ".recorder: border-radius: 10px"
+  ],
+  "ui-agent-preset/src/client/AgentPresetSection.module.css": [
+    ".cardId: border-radius: 6px"
   ]
 }

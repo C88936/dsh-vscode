@@ -16,6 +16,9 @@ import type { FontRole, ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/c
 /** Body attribute selecting the dark base palette in the token stylesheets. */
 export const DARK_ATTRIBUTE = 'data-ds-dark-theme'
 
+/** Body attribute selecting the accepted Codex appearance. */
+export const CODEX_STYLE_ATTRIBUTE = 'data-dsh-codex-style'
+
 /**
  * Root attribute publishing the theme source (`light`, `dark`, or `system`)
  * for host shells that mirror it into the native theme (the Electron preload
@@ -84,6 +87,8 @@ export class ThemePresenter {
     document.documentElement.setAttribute(THEME_SOURCE_ATTRIBUTE,
       snapshot.preference === 'system' ? 'system' : scheme)
     const body = document.body
+    body.toggleAttribute('data-dsh-yahei-plus', snapshot.fontFamilies.text === '"Microsoft YaHei", "Segoe UI"')
+    body.toggleAttribute(CODEX_STYLE_ATTRIBUTE, snapshot.appearancePreset === 'codex')
     if (scheme === 'dark') body.setAttribute(DARK_ATTRIBUTE, '')
     else body.removeAttribute(DARK_ATTRIBUTE)
     for (const [role, name] of Object.entries(FONT_SIZE_VARIABLES)) {
@@ -119,6 +124,8 @@ export class ThemePresenter {
     document.documentElement.removeAttribute(THEME_SOURCE_ATTRIBUTE)
     const body = document.body
     body.removeAttribute(DARK_ATTRIBUTE)
+    body.removeAttribute('data-dsh-yahei-plus')
+    body.removeAttribute(CODEX_STYLE_ATTRIBUTE)
     for (const name of Object.values(FONT_SIZE_VARIABLES)) body.style.removeProperty(name)
     for (const name of Object.values(FONT_FAMILY_VARIABLES)) body.style.removeProperty(name)
     for (const name of this.appliedTokens) body.style.removeProperty(name)

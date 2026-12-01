@@ -4,6 +4,8 @@
 
 ## 目的
 
+当前随 VS Code 扩展交付的运行时在标准、PTC 和 Cordis 预设中默认启用编码读取。可在「设置 → 内置插件」搜索 `GB18030` 查看。下文的离线安装步骤用于仍需单独加载组合包的兼容旧版运行时。
+
 DSH 原生的 `read` 只接受严格 UTF-8，原生 `grep` 没有编码参数，因此 GBK/GB2312/GB18030 源码里的中文既读不出来也搜不到。本组合包在**安装后**用同名、同参数、同结果字段、同上限与同卡片呈现的三个工具替代原生实现：`read` 与 `grep` 由 `packages/fs/tool-fs-encoded-source` 提供，`glob` 直接复用已安装的原始 `applyGlobTool`。未安装时行为与现在完全一致。
 
 编码判定顺序固定：字节序标记（BOM）→ 有序的按文件规则 → 严格 UTF-8 → 仅限已配置目录与扩展名的旧编码回退。`.frx` 按二进制处理，永不作为文本读取或匹配。
@@ -14,7 +16,7 @@ DSH 原生的 `read` 只接受严格 UTF-8，原生 `grep` 没有编码参数，
 |---|---|
 | `packages/fs/tool-fs-encoded-source/` | 新包：`read`/`grep`/`glob` 的实现与测试 |
 | `apps/vscode/deploy/encoded-source/package.json` | 组合包声明（`dsh.bundle.patch` 只列 `presets.patch.yml`） |
-| `apps/vscode/deploy/encoded-source/presets.patch.yml` | 组合包实际应用的唯一补丁层：只在 `preset-standard`、`preset-ptc` 内接管 |
+| `apps/vscode/deploy/encoded-source/presets.patch.yml` | 组合包实际应用的唯一补丁层：只在 `preset-standard`、`preset-ptc` 内接管读搜工具，并把压缩 headroom 设为 32,768 |
 | `apps/vscode/deploy/encoded-source/cordis.base.patch.yml` | 可选样例，**不在** `dsh.bundle.patch` 中：仅供顶层就是工具条目的 base/headless 组合手工套用 |
 | `apps/vscode/deploy/encoded-source/dsh-prepared-bundle.json` | `dsh-prepared-bundle/v1` 离线闭包记录 |
 | `apps/vscode/deploy/encoded-source/prepare-presets-patch.mjs` | 从已安装的 `@deepseek-ai/dsh-web-app` 预设重新生成 `presets.patch.yml` |

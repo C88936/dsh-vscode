@@ -20,6 +20,7 @@ import {
 import { DiffDocuments } from './host/diff.ts'
 import { effectiveSettingWrite, writeEffectiveSetting } from './host/configuration.ts'
 import { fetchCompanyModels, selectCompanyModel } from './host/model-select.ts'
+import { modelClickAction } from './shared/model-action.ts'
 import { UpdateController, type UpdateCheckOutcome } from './host/update/controller.ts'
 import type { DownloadResult } from './host/update/download.ts'
 import { installStagedUpdate } from './host/update/install.ts'
@@ -509,14 +510,7 @@ export async function configureCompanyEndpoint(request: CompanySetupRequest): Pr
     return
   }
   request.log('dsh: company endpoint settings saved')
-  // The model is read after the settings writes so the message names what the
-  // running host will have: a saved model, or the unconfigured placeholder.
-  const savedModel = request.dsh.providerSettings.model.trim()
-  const success = changedEndpoint || savedModel === ''
-    ? vscode.l10n.t(
-      'DSH restarted with the company endpoint. No model is selected for it yet; open Models, fetch the available models, and choose one.',
-    )
-    : vscode.l10n.t('DSH restarted with the company endpoint and {model}.', { model: savedModel })
+  const success = vscode.l10n.t('DSH restarted with the company endpoint. Available models appear in Models.')
   await guardedRestart({
     dsh: request.dsh,
     view: request.view,
@@ -607,9 +601,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     })()
   }))
   /**
-   * Surface an incomplete company route instead of letting the public DeepSeek
-   * provider stand in for it. The same launch overlay pins the company model,
-   * so this check covers the deployment fields the extension owns.
+   * Surface an incomplete company route instead of letting it fail first use.
+   * The generated baseline pins the company model only once the route has a
+   * credential, so an incomplete route is mounted in Models and is not the
+   * default; this check names the deployment fields the extension owns.
    */
   const reportCompanySetup = async (): Promise<void> => {
     const settings = dsh.providerSettings
@@ -634,7 +629,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const showLog = vscode.l10n.t('Show Log')
     const choice = await vscode.window.showWarningMessage(
       vscode.l10n.t(
-        'DSH: the company model route settings this extension can check are incomplete (missing {fields}) and DSH does not fall back to the public DeepSeek provider. Managed credentials, environment values, and .env files are not checked.',
+        'DSH: the company model route settings this extension can check are incomplete (missing {fields}). The route stays available in Models and is not selected as the default until it is complete. Managed credentials, environment values, and .env files are not checked.',
         { fields: missing },
       ),
       configure,
@@ -890,8 +885,27 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }),
     vscode.commands.registerCommand('dsh.selectModel', async () => {
       if (companySetupRunning) return
+      // The status item describes the running route. A route other than the
+      // company endpoint has no `/models` to list here, so clicking must not
+      // reach that endpoint; the chat's model picker owns that selection.
+      let live: Awaited<ReturnType<typeof dsh.modelConfig>>
+      try {
+        live = await dsh.modelConfig()
+      } catch (error) {
+        log(`dsh: the running model configuration is unavailable: ${describe(error)}`)
+        return
+      }
       const baseUrl = (vscode.workspace.getConfiguration('dsh').get<string>('llmBaseUrl') ?? '').trim()
-      if (baseUrl === '') {
+      const action = modelClickAction(live, dsh.providerSettings.route, baseUrl)
+      if (action.kind === 'chat') {
+        const choice = await vscode.window.showInformationMessage(
+          vscode.l10n.t('The running model is {model}. Choose another model from the picker in the chat.', { model: action.model }),
+          vscode.l10n.t('Show chat'),
+        )
+        if (choice !== undefined) await vscode.commands.executeCommand('dsh.open')
+        return
+      }
+      if (action.kind === 'configure') {
         const choice = await vscode.window.showWarningMessage(
           vscode.l10n.t('Configure the company endpoint before selecting a model.'),
           vscode.l10n.t('Configure company endpoint'),

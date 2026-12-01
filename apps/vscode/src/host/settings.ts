@@ -115,6 +115,46 @@ export function providerEnv(settings: ProviderSettings, credentials: LaunchCrede
 }
 
 /**
+ * Credential a launch hands the deployment route.
+ *
+ * The extension's own key lives in `SecretStorage`; the same variable may also
+ * arrive from the launching environment (a `.env` file or a shell export), which
+ * the harness reads for the same reference.
+ * @param settings - provider settings naming the credential reference.
+ * @param credentials - credentials the extension read.
+ * @param environment - launch environment; defaults to this process.
+ * @returns the stored value, then the environment value, or undefined when neither has one.
+ */
+export function launchCompanyCredential(
+  settings: ProviderSettings,
+  credentials: LaunchCredentials,
+  environment: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  const stored = credentials.llmApiKey
+  if (stored !== undefined && stored !== '') return stored
+  const ambient = environment[settings.apiKeyEnv]
+  return ambient === undefined || ambient === '' ? undefined : ambient
+}
+
+/**
+ * Whether the deployment route can answer with the credential this launch resolved.
+ *
+ * The generated route always names its credential reference, so a route without
+ * a value behind that reference fails before any request. The agent default is
+ * pinned only to a route this predicate accepts, so an unkeyed deployment does
+ * not force its route on a user who configured another provider instead.
+ * @param settings - provider settings.
+ * @param credential - the value {@link launchCompanyCredential} resolved.
+ * @returns whether the route has an endpoint, a chosen model, and a credential.
+ */
+export function companyRouteReady(settings: ProviderSettings, credential: string | undefined): boolean {
+  return settings.mode === 'openai-compatible'
+    && settings.baseUrl.trim() !== ''
+    && settings.model.trim() !== ''
+    && credential !== undefined && credential !== ''
+}
+
+/**
  * Deployment model configuration the application boots with.
  *
  * The company route is the only one whose model the deployment selects; the
@@ -146,7 +186,7 @@ export type CompanyCredentialState = 'stored' | 'not-stored'
 export interface CompanySetupStatus {
   /** Missing required fields, in setup order: the endpoint and the model. */
   readonly missing: readonly CompanySetupField[]
-  /** Whether the optional endpoint key is stored; absence does not make the setup incomplete. */
+  /** Whether the optional endpoint key is stored; a route without it is not selected as the default. */
   readonly credential: CompanyCredentialState
   /** Whether every deployment field this extension requires is present. */
   readonly complete: boolean
@@ -157,7 +197,9 @@ export interface CompanySetupStatus {
  *
  * The endpoint key is optional: a company gateway may not require authentication, and this extension cannot tell
  * from settings alone whether it does. A missing key is therefore reported separately as `not-stored` rather than
- * as a missing field, so first-run setup can finish and discovery can report a 401 if the gateway needs one.
+ * as a missing field, so first-run setup can finish and discovery can report a 401 if the gateway needs one. The
+ * route is not selected as the agent default until its key is resolved, so an unkeyed route never blocks another
+ * configured provider.
  * @param settings - provider settings.
  * @param credentials - stored credentials.
  * @returns the missing required fields, the optional key state, and whether the route is complete.

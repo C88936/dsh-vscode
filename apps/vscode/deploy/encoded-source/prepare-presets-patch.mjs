@@ -8,11 +8,11 @@
  * `preset-standard` and `preset-ptc` rows. The Loader patch composer indexes
  * top-level rows and `group: true` children only, so those nested rows cannot be
  * patched by id; the only reachable edit is replacing each preset row's whole
- * `config`. This script performs that replacement and rewrites the two tool rows
- * inside it.
+ * `config`. This script performs that replacement, rewrites the two tool rows
+ * inside it, and sets the compaction headroom this deployment runs with.
  *
  * Usage, from this directory:
- *   node prepare-presets-patch.mjs <dsh-web-app package dir> [output path]
+ *   node prepare-presets-patch.mjs <dsh-web-app package dir> [output path] [preset ids...]
  * Then list the output as a bundle layer (the shipped `presets.patch.yml` is the
  * current result of running this against `@deepseek-ai/dsh-web-app`).
  */
@@ -24,6 +24,17 @@ const PRESETS = ['standard', 'ptc']
 
 /** Indentation of one preset row's `config:` children after the dedent. */
 const CONFIG_INDENT = 4
+
+/**
+ * Pressure headroom for the company window.
+ *
+ * The shipped default is 65,536 tokens, which leaves only 68.75% of a 256K
+ * window usable and no pressure budget at all below roughly 83K tokens. At
+ * 32,768 the threshold ratio binds at 80% and the summarizer's own request
+ * still fits: the trigger plus this cap stays below the window. `maxTokens`
+ * follows this value by default, which is that fit condition.
+ */
+const COMPACTION_HEADROOM_TOKENS = 32_768
 
 /**
  * The replacement row every rewritten preset gains, indented like the row it is
@@ -83,7 +94,7 @@ function dedent(line, count) {
  */
 function readPresetConfig(presetDir, preset) {
   const source = readFileSync(join(presetDir, 'presets', `${preset}.patch.yml`), 'utf8')
-  const lines = source.split('\n')
+  const lines = source.split(/\r?\n/u)
   const nameAt = lines.findIndex(line => line.trimStart().startsWith(`- id: preset-${preset}`))
   if (nameAt < 0) throw new Error(`preset ${preset} is not declared in ${presetDir}`)
   const nameLine = lines[nameAt + 1]
@@ -117,16 +128,29 @@ function rewriteTools(body) {
     out.push(line)
     if (line.trim() === "- id: tool-fs") {
       const nameLine = body[index + 1]
-      if (!nameLine?.includes("name: '@deepseek-ai/dsh-tool-fs'")) {
+      if (!/^name:\s*['"]?@deepseek-ai\/dsh-tool-fs['"]?$/u.test(nameLine?.trim() ?? '')) {
         throw new Error('the tool-fs row does not name @deepseek-ai/dsh-tool-fs')
       }
-      out.push(nameLine, `${pad(indent + 2)}config:`, `${pad(indent + 4)}read: false`)
-      index += 1
+      out.push(nameLine)
+      let cursor = index + 2
+      let hasConfig = false
+      while (cursor < body.length && indentationOf(body[cursor]) > indent) {
+        const configLine = body[cursor]
+        if (configLine.trim() === 'config:') {
+          hasConfig = true
+          out.push(configLine, `${pad(indent + 4)}read: false`)
+        } else if (!configLine.trimStart().startsWith('read:')) {
+          out.push(configLine)
+        }
+        cursor += 1
+      }
+      if (!hasConfig) out.push(`${pad(indent + 2)}config:`, `${pad(indent + 4)}read: false`)
+      index = cursor - 1
       continue
     }
     if (line.trim() === '- id: tool-fs-search') {
       const nameLine = body[index + 1]
-      if (!nameLine?.includes("name: '@deepseek-ai/dsh-tool-fs-search'")) {
+      if (!/^name:\s*['"]?@deepseek-ai\/dsh-tool-fs-search['"]?$/u.test(nameLine?.trim() ?? '')) {
         throw new Error('the tool-fs-search row does not name @deepseek-ai/dsh-tool-fs-search')
       }
       out.push(nameLine)
@@ -145,11 +169,38 @@ function rewriteTools(body) {
 }
 
 /**
+ * Set the compaction headroom on the mounted backend row.
+ *
+ * A preset that already configures `compaction-basic` needs its own values
+ * merged by hand; adding a second `config:` key would silently drop one.
+ * @param {string[]} body - the dedented config body after the tool rewrite.
+ * @returns {string[]} the body with the headroom config applied.
+ * @throws when the shipped preset already gives that row a config.
+ */
+function withCompactionHeadroom(body) {
+  const out = []
+  for (let index = 0; index < body.length; index++) {
+    const line = body[index]
+    out.push(line)
+    if (line.trim() !== '- id: compaction-basic') continue
+    const indent = indentationOf(line)
+    for (let cursor = index + 1; cursor < body.length && indentationOf(body[cursor]) > indent; cursor++) {
+      if (body[cursor].trim() === 'config:') {
+        throw new Error('the shipped preset already configures compaction-basic; merge headroomTokens by hand')
+      }
+    }
+    out.push(`${' '.repeat(indent + 2)}config:`, `${' '.repeat(indent + 4)}headroomTokens: ${COMPACTION_HEADROOM_TOKENS}`)
+  }
+  return out
+}
+
+/**
  * Build the patch document for the configured presets.
  * @param {string} presetDir - the `@deepseek-ai/dsh-web-app` package directory.
+ * @param {readonly string[]} presets - shipped presets to rewrite.
  * @returns {string} the YAML document.
  */
-function buildPatch(presetDir) {
+function buildPatch(presetDir, presets) {
   const header = [
     '# Agent-preset layer of the encoded-source bundle.',
     '#',
@@ -157,20 +208,22 @@ function buildPatch(presetDir) {
     '# Loader patch composer cannot address them by id; the only reachable edit is',
     '# replacing each preset row config. Generated from the shipped presets by',
     '# prepare-presets-patch.mjs -- regenerate it when those presets change.',
+    `# The same replacement carries the deployment's compaction headroom (${String(COMPACTION_HEADROOM_TOKENS)} tokens),`,
+    '# which cannot be patched by id for the same reason.',
   ]
   const rows = []
-  for (const preset of PRESETS) {
+  for (const preset of presets) {
     const { name, body } = readPresetConfig(presetDir, preset)
-    rows.push(`- id: preset-${preset}`, `  name: '${name}'`, '  config:', ...rewriteTools(body))
+    rows.push(`- id: preset-${preset}`, `  name: '${name}'`, '  config:', ...withCompactionHeadroom(rewriteTools(body)))
   }
   return `${[...header, ...rows].join('\n')}\n`
 }
 
-const [presetDir, output] = process.argv.slice(2)
+const [presetDir, output, ...presets] = process.argv.slice(2)
 if (presetDir === undefined) {
-  console.error('usage: node prepare-presets-patch.mjs <dsh-web-app package dir> [output path]')
+  console.error('usage: node prepare-presets-patch.mjs <dsh-web-app package dir> [output path] [preset ids...]')
   process.exit(2)
 }
 const target = resolve(output ?? join(import.meta.dirname, 'presets.patch.yml'))
-writeFileSync(target, buildPatch(resolve(presetDir)))
+writeFileSync(target, buildPatch(resolve(presetDir), presets.length === 0 ? PRESETS : presets))
 console.log(`wrote ${target}`)

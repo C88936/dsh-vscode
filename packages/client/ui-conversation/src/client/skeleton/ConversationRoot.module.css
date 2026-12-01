@@ -16,7 +16,7 @@
 
 /* 76px with its rule: the height of the Sidebar's tab strip and header row
    (ui-dockkit `.tabStrip` 38px + the pane header's 38px), so the two rules
-   meet at the column edge. The rows add up to it â€?10px top inset, the 30px
+   meet at the column edge. The rows add up to it â€”10px top inset, the 30px
    title row, the tab strip's 10px margin, and a 25px view row. When the views
    and the More launcher do not fit on one row, the row wraps and the header
    grows past 76px. */
@@ -49,7 +49,7 @@
 }
 
 /* macOS hiddenInset titlebar: the header block owns the window drag over its
-   own box â€?title row plus the view tab strip, so the draggable geometry is the
+   own box â€”title row plus the view tab strip, so the draggable geometry is the
    header's geometry and no frame band has to match its height. The header marks
    itself `data-window-drag` (ConversationHeader); below it the title-row clusters
    subtract their whole boxes, and individual controls are covered by the base.css
@@ -286,7 +286,7 @@
 }
 
 /* Selected tab is blue, not ink: brand-primary resolves to neutral black in
-   this token sheet, so the selected state rides the business blue â€?the
+   this token sheet, so the selected state rides the business blue â€”the
    nearest semantic token that stays blue in both themes. */
 .tabActive {
   color: var(--dsw-alias-state-business-primary);
@@ -337,7 +337,7 @@
    outer edge is clamped to keep a 24px safe zone against the
    column edges (sidebar side and scrollbar side stay drag-free). When the
    margin cannot fit inset + strip + safe zone the computed width goes
-   negative and the strip resolves to zero â€?no mispositioned hit area on
+   negative and the strip resolves to zero â€”no mispositioned hit area on
    narrow columns. Known half-scrollbar (~4px) centering offset vs the
    gutter-reserved content box is accepted: it consumes part of the 10px
    strip but remains within it. */
@@ -367,7 +367,7 @@
 }
 
 /* The glow: a short 2px bar following the captured pointer's Y, centered in the strip
-   (29px from the content column), not a full-height rule â€?a 16px solid core
+   (29px from the content column), not a full-height rule â€”a 16px solid core
    centered on the pointer
    (published during drag as --dsh-width-handle-pointer-y), fading to
    transparent over 28px each side (72px total). A solid CORE, not a single
@@ -437,8 +437,8 @@
      InputBar draft (figma Input 75:8208 max 14 lines Ã— 24px line) and the
      takeover panels' bodies top out at the same height, so electing a
      takeover never grows the footer past the card it replaces. Declared on
-     the seat because it is the chain's only shared ancestor â€?fallback and
-     elected overlay are siblings â€?and custom properties inherit down to
+     the seat because it is the chain's only shared ancestor â€”fallback and
+     elected overlay are siblings â€”and custom properties inherit down to
      whichever entry is mounted. */
   --dsh-composer-text-max-height: 336px;
 }
@@ -509,10 +509,20 @@
 
   /* Shared width axis for the transcript, dock cards, composer, and takeover
      cards. Main width controls publish the live body width and optional user
-     preference; embedded occurrences override this adaptive axis below. */
-  --dsh-chat-content-width-resolved: var(
-    --dsh-chat-user-width,
-    clamp(680px, calc(var(--dsh-conversation-column-width) * 0.64), 880px)
+     preference; embedded occurrences override this adaptive axis below.
+     The floor shrinks with a narrow column: a fixed 680px reading width would
+     run the text edge to edge once the panel is narrower than that. */
+  --dsh-chat-side-gutter: 32px;
+  --dsh-chat-content-max: 880px;
+  --dsh-chat-content-floor: min(680px, calc(var(--dsh-conversation-column-width) * 0.76));
+  --dsh-chat-content-adaptive: clamp(
+    var(--dsh-chat-content-floor),
+    calc(var(--dsh-conversation-column-width) * 0.64),
+    var(--dsh-chat-content-max)
+  );
+  --dsh-chat-content-width-resolved: min(
+    var(--dsh-chat-user-width, var(--dsh-chat-content-adaptive)),
+    max(0px, calc(var(--dsh-conversation-column-width) - 2 * var(--dsh-chat-side-gutter)))
   );
   --dsh-chat-content-width: var(--dsh-chat-content-width-resolved);
   --dsh-composer-card-max-width: calc(var(--dsh-chat-content-width) + 32px);
@@ -548,6 +558,14 @@
     ))
   );
   --dsh-chat-end-inset: var(--dsh-chat-end-inset-resolved);
+}
+
+/* VS Code shares its window with the code editor: the transcript keeps a
+   narrower reading width than the desktop default and a wider side gutter, so
+   a narrow panel never runs the text edge to edge. */
+:global([data-dsh-vscode]) .body:not(.embeddedBody) {
+  --dsh-chat-side-gutter: 48px;
+  --dsh-chat-content-max: 760px;
 }
 
 /* An embedded occurrence makes no room: its column already follows its frame's width. */
@@ -621,7 +639,7 @@
   overflow-anchor: none;
   /* Input mask (figma 1205:27463): transcript fades out under a FIXED 36px
      band at the seat's top (the figma 24% of the resting ~150px composer),
-     solid below â€?px stops, not %, so a growing draft only widens the solid
+     solid below â€”px stops, not %, so a growing draft only widens the solid
      region and the fade band never stretches. The 0px stop is bg-base at
      zero alpha (not white, which the figma export hardcodes) so both themes
      fade from their own base. */
@@ -662,7 +680,7 @@
      tabs. Reads ui-theme's --dsh-scrollbar-width, which mirrors the WebKit
      bar's layout width. Chat reserves the engine-resolved width, so on an
      engine where the resolved width differs from this fixed 8px the card
-     drifts by half the difference â€?accepted residual risk, recorded in
+     drifts by half the difference â€”accepted residual risk, recorded in
      ([decision](../../../../../../.agents/notes/archived/bug-fix/2026-08-12-composer-overlay-seat-width-compensation.md)). */
   right: var(--dsh-scrollbar-width);
   bottom: 0;

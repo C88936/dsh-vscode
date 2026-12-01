@@ -1,16 +1,34 @@
 const en = {
+  global: 'Global', clear: 'Clear search', close: 'Close details', more: 'More actions',
+  reveal: 'Show in file explorer', copyMarkdown: 'Copy Markdown', copyFailed: 'Could not copy Markdown.',
+  copy: 'Copy', copied: 'Copied', footnotes: 'Footnotes',
   tab: 'Skills', create: 'New skill', search: 'Search skills', workspace: 'Workspace', all: 'All', project: 'Project',
   personal: 'Personal', system: 'System', refresh: 'Refresh', loading: 'Loading skills…', empty: 'No skills match this view.',
   failed: 'Could not read skills. Refresh to try again.', back: 'Back to skills', use: 'Use in a conversation',
   open: 'Open skill file', openFailed: 'Could not open the skill file.',
   intro: 'View discovered skills or open a new conversation with Skill Creator selected.',
+  instructions: 'Instructions', scope: 'Scope', source: 'Source', location: 'Location',
+  loadingDetail: 'Loading skill…', detailFailed: 'Could not read this skill.',
+  retry: 'Retry', codeBlock: 'Code', wrap: 'Wrap', unwrap: 'Unwrap',
+  noMatch: 'No skills match this search.', clearSearch: 'Clear search',
+  emptyGlobal: 'No skills installed', emptyGlobalHint: 'Add skills to your global skill directories, or create one with Skill Creator.',
+  emptyProject: 'No skills in this project', emptyProjectHint: 'Skills are read from this project\'s skill directories.',
 } as const
 const zh: Record<keyof typeof en, string> = {
+  global: '全局', clear: '清空搜索', close: '关闭详情', more: '更多操作',
+  reveal: '在文件资源管理器中显示', copyMarkdown: '复制 Markdown', copyFailed: '无法复制 Markdown。',
+  copy: '复制', copied: '已复制', footnotes: '脚注',
   tab: '技能', create: '新建技能', search: '搜索技能', workspace: '工作区', all: '全部', project: '项目',
   personal: '个人', system: '系统', refresh: '刷新', loading: '正在读取技能…', empty: '没有匹配的技能。',
   failed: '无法读取技能，请刷新后重试。', back: '返回技能', use: '在对话中使用',
   open: '打开技能文件', openFailed: '无法打开技能文件。',
   intro: '查看 DSH 发现的技能，或打开预选了技能创建器的新对话。',
+  instructions: '使用说明', scope: '范围', source: '来源', location: '位置',
+  loadingDetail: '正在读取技能…', detailFailed: '无法读取此技能。',
+  retry: '重试', codeBlock: '代码', wrap: '换行', unwrap: '不换行',
+  noMatch: '没有匹配此搜索的技能。', clearSearch: '清空搜索',
+  emptyGlobal: '还没有安装技能', emptyGlobalHint: '将技能放入全局技能目录，或使用技能创建器新建一个。',
+  emptyProject: '此项目还没有技能', emptyProjectHint: '技能从本项目的技能目录中读取。',
 }
 /** Dictionaries owned by the Skills tab. */
 export const managedSkillDictionaries = { en, zh }

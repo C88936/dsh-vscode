@@ -351,6 +351,16 @@
     - id: ui-settings-general
       name: '@deepseek-ai/dsh-client-ui-settings-general'
 
+    # Settings → Built-in plugins: a read-only projection of the Host's plugin
+    # inventory, grouped by agent preset with the global plane behind a
+    # disclosure. It changes no configuration; configuring a plugin happens on
+    # the Plugins page.
+    - id: ui-settings-plugins
+      name: '@deepseek-ai/dsh-client-ui-settings-plugins'
+
+    - id: ui-settings-plugin-inventory
+      name: '@deepseek-ai/dsh-client-ui-settings-plugin-inventory'
+
     - id: remote-connection
       name: '@deepseek-ai/dsh-client-remote-connection'
 

@@ -9,6 +9,7 @@ import * as FsObservationPolicy from '@deepseek-ai/dsh-fs-observation-policy'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import * as NativeToolFs from '@deepseek-ai/dsh-tool-fs'
 import * as NativeSearch from '@deepseek-ai/dsh-tool-fs-search'
 import * as EncodedSource from '@deepseek-ai/dsh-tool-fs-encoded-source'
@@ -54,6 +55,7 @@ export function agentFor(dir: string): object {
 async function baseContext(dir: string, observation: boolean): Promise<Context> {
   const ctx = new Context()
   provideWorkingDirectoryFixture(ctx, dir)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(NativeToolExecutor)

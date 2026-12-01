@@ -27,6 +27,7 @@ import {
 import { WebviewBridge, type WebviewHost } from '../host/bridge.ts'
 import { DEFAULT_BRIDGE_LIMITS, readBridgeLimits } from '../shared/limits.ts'
 import type { HostModelConfig } from '../shared/host-protocol.ts'
+import { liveModelConfig } from '../shared/model-config.ts'
 import { hostActivity, withHostControl } from './activity.ts'
 import { MaintenanceAdmission } from './admission.ts'
 import { SharedHostServer } from './server.ts'
@@ -226,6 +227,8 @@ interface CompanionOptions {
   readonly workspacePath?: string
   readonly runtimePath?: string
   readonly extraOverlays?: readonly string[]
+  /** Deployment baseline overlays applied below the profile patch. */
+  readonly baseOverlayPaths?: readonly string[]
   /** Bounded-transfer budgets the extension read from its settings. */
   readonly limits?: unknown
   /** Deployment model configuration this host boots with, reported to every window. */
@@ -422,6 +425,7 @@ async function runSharedHost(options: CompanionOptions, serve: SharedHostServeOp
     storageDir: options.storageDir,
     overlayPath: options.overlayPath,
     extraOverlays: [shellPatch, ...options.extraOverlays ?? []],
+    ...options.baseOverlayPaths === undefined ? {} : { baseOverlayPaths: options.baseOverlayPaths },
     cwd: options.cwd,
     ...options.workspacePath === undefined ? {} : { workspacePath: options.workspacePath },
     ...options.runtimePath === undefined ? {} : { runtimePath: options.runtimePath },
@@ -552,7 +556,7 @@ async function runSharedHost(options: CompanionOptions, serve: SharedHostServeOp
       // whether a frame may start work or replace module code first.
       return windows.bind(connection, withHostControl(withMaintenanceGate(session, connection, maintenance), connection, {
         activity: () => hostActivity(name => app.ctx.get(name), packageOperations),
-        config: () => options.modelConfig ?? { provider: '', model: '', configured: false },
+        config: () => liveModelConfig(app.ctx) ?? options.modelConfig ?? { provider: '', model: '', configured: false },
         shutdown: requestShutdown,
       }))
     },
@@ -581,6 +585,7 @@ async function main(): Promise<void> {
     storageDir: options.storageDir,
     overlayPath: options.overlayPath,
     extraOverlays: [shellPatch, ...options.extraOverlays ?? []],
+    ...options.baseOverlayPaths === undefined ? {} : { baseOverlayPaths: options.baseOverlayPaths },
     cwd: options.cwd,
     ...options.workspacePath === undefined ? {} : { workspacePath: options.workspacePath },
     ...options.runtimePath === undefined ? {} : { runtimePath: options.runtimePath },

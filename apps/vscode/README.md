@@ -80,7 +80,15 @@ intercepted, and the CSP is unchanged.
 
 `openResource`, `openExternal`, and `openDiff` make the extension the page's opener. The DSH right Sidebar notices the carrier hooks and registers no seats. Conversation, reference, and skill links resolve Session-relative paths. Text opens in VS Code at the requested line, images use VS Code's viewer, and Office/PDF files use the system's registered application; install a compatible viewer if no association exists. Opening a file never writes an unsaved buffer. External webpage links accept only HTTP(S). A plan or change-review address without a file reports a visible warning.
 
-The changed-files card opens a native diff of the Host's turn-start and turn-end text in read-only virtual documents, falling back to the file when no text comparison is served; its hover preview keeps the Host's hunks. Open tabs keep their historical content, with twenty additional closed comparisons cached. Comparison URIs are unique across extension restarts. An expired URI reports that the comparison must be reopened from the changed-files card.
+The changed-files card opens a native diff of the Host's turn-start and turn-end text in read-only virtual documents. A newly created file has an empty original and a deleted file has an empty modified side. The card reports unavailable and failed comparisons, and its hover preview keeps the Host's hunks. Open tabs keep their historical content, with twenty additional closed comparisons cached. Comparison URIs are unique across extension restarts. An expired URI reports that the comparison must be reopened from the changed-files card.
+
+The transcript and composer share the available VS Code conversation width, with an 880px default maximum. The Session panel uses the DSH docking rules. The Environment row shows the folder name and gives the full path on hover or keyboard focus. Markdown quotations inherit the DSH background and text color independently of the editor theme.
+
+The extension reads model capacities from the configured API. If the listing omits context capacity, the bundled company endpoint defaults to 262,144 tokens and other OpenAI-compatible endpoints default to 1,048,576 tokens. When the bundled company endpoint omits an output limit, its default request budget is one sixteenth of the model context, capped at 16,384 tokens. The deployment runs compaction with a 32,768-token headroom, and the summarizer's output cap follows that value. The automatic threshold is the smaller of 80% of the window and the window minus the request output budget and the headroom: 209,715 tokens (80%) at 262,144, 90,112 (68.75%) at 131,072, 59,392 at 98,304, and 28,672 at 65,536. A window below roughly 41,600 tokens leaves no valid threshold, so automatic compaction does not run there. This is DSH's input estimate for its next model step. The context meter shows a separate projected prompt occupancy. A provider context-overflow response can also trigger DSH compaction. The count in a compaction card describes the historical items selected for summarization.
+
+The sidebar Plugins page manages bundles. Settings > Built-in plugins inspects the active Host and Session preset composition. It identifies extension integrations and company-maintained tools with an Internal customization label. Local module paths remain in the expanded details.
+
+The bundled runtime enables VB6/C# encoding-aware read, grep, and glob in the Standard, PTC, and Cordis presets. Find it in Settings > Built-in plugins by searching for VB6 or GB18030. The replacement tries strict UTF-8 before the configured GB18030 fallback for supported source extensions. The Minimal preset keeps its stock tool set and its stock compaction headroom. An external runtime needs the encoded-source package or the optional encoded-source bundle to provide these tools.
 
 ## Composition
 
@@ -103,11 +111,10 @@ Office rendering and PDF export keep the bundled LibreOffice engine.
 The webview also omits the DeepSeek account surface and its first-run credential
 prompt: `ui-settings-account` and `account-controller` are disabled and
 `ui-settings-models` sets `credentialOnboarding: false`. The company route comes
-from `dsh.providerMode`/`dsh.llmBaseUrl`/`dsh.llmModel`; the generated provider
-overlay also sets `deploymentOwnedRoute` to the actual `dsh.providerRoute`, so
-only that route's endpoint, model and limits are read-only in the Models page,
-while user-added providers stay editable (see
-[Company model endpoint](#company-model-endpoint)).
+from `dsh.providerMode`/`dsh.llmBaseUrl`; the generated deployment baseline lists
+the endpoint's models and the endpoint field is read-only in the Models page,
+while the model list and every per-model context window and output cap stay
+editable there (see [Company model endpoint](#company-model-endpoint)).
 
 The webview's boot table is built with one `webserver/index-inject` emit, the
 same way the served Web app builds it. That gives the page the module-system
@@ -122,7 +129,10 @@ and backup, updates, troubleshooting — live in
 
 ```sh
 pnpm install
-pnpm run build:artifacts        # builds packages/*, lib/types and apps/web/dist
+# The official profile paints the DeepSeek Harness wordmark; packaging refuses
+# artifacts built without it, because the local profile's version badge is
+# unreadable at the sidebar's brand size.
+pnpm run build:artifacts -- --profile official   # packages/*, lib/types, apps/web/dist
 pnpm --filter @deepseek-ai/dsh-vscode run build
 code --extensionDevelopmentPath=apps/vscode --disable-extensions
 ```
@@ -197,68 +207,38 @@ or repair the permission, rather than expecting the extension to bypass it.
 The company distribution defaults to the private OpenAI-compatible route:
 `dsh.providerMode` is `openai-compatible`, and an incomplete company setup is
 reported at activation with actions to configure the endpoint, open the settings,
-or store the key. The generated launch overlay then fails loudly on an unusable
-endpoint instead of substituting the public DeepSeek provider.
+or store the key. The generated launch overlay mounts the route in Models from
+the first launch; the route becomes the agent default only when it has a model
+and its endpoint key is resolved. A profile without that key keeps another
+provider it configured usable instead of failing on the company route, so the
+official DeepSeek route stays available in the same build.
 
 `DSH: Configure Company Endpoint` pre-fills the saved `dsh.llmBaseUrl` and accepts an optional API key as password input. The key is stored in VS Code `SecretStorage` for that URL. When changing URLs, a blank key clears the destination URL's stored key, and DSH clears the previous model selection before saving the new URL. Leaving the key blank for the same URL preserves its stored key. The command writes `dsh.providerMode` and `dsh.llmBaseUrl` where they take effect, then starts the configuration through `DSH: Restart Host`. If a save fails, the command stops before restart. If the restart is blocked by running work, the saved configuration takes effect after a successful shared restart.
 
 When upgrading from `0.0.0`, re-enter any company key previously saved in VS Code with `DSH: Set Private Endpoint API Key`. The legacy key has no recorded endpoint and remains available to the old extension if you roll back.
 
-The command does not ask for a model id. Until `dsh.llmModel` names one, the
-overlay lists and pins `dsh-unconfigured-model`, a marked placeholder that lets
-the application boot so the Models page can run discovery. The placeholder is
-not served by the endpoint and is not usable for inference; the Models page
-refuses it as a saved choice.
+With the company endpoint preconfigured, enter the key with **DSH: Set Private Endpoint API Key**. On launch, DSH lists the gateway's models and uses the preferred model when listed, or the first discovered model otherwise. If discovery yields no usable listing, DSH can use the configured fallback model. With no fallback, the placeholder keeps settings accessible until a model is configured. Without a resolved endpoint key the route is not pinned as the default, so an unconfigured company build does not block the provider the user configured.
 
-The extension writes one overlay that mounts an `llm-pi-ai` route speaking
-`openai-completions`, lists the model `dsh.llmModel` names (or the placeholder),
-and pins that model. Each value has one owner:
+The baseline supplies the endpoint, the discovered models, and the route's default context window. Use Models to select a model or override its context and output settings. Clear a context override to inherit the deployed context window. Launch reconciles saved provider rows with discovery, keeps per-model edits at the same endpoint, and retains other providers if the company endpoint changes.
 
-| Value | Owner | Where it is set |
-| --- | --- | --- |
-| Endpoint URL | Deployment | `dsh.llmBaseUrl`, written into the generated overlay |
-| Served model id | Deployment | `dsh.llmModel`, written into the generated overlay's model entry |
-| Credential reference | Deployment | `dsh.llmApiKeyEnv`, written into the generated overlay |
-| Active model selection | Deployment | `dsh.llmModel`, pinned as `agent-default-model` by the generated overlay |
-| API key | VS Code `SecretStorage` | `DSH: Set Private Endpoint API Key`, with the harness managed-credential fallback |
+File and search-result links in chat open in the VS Code editor at the cited line, including files outside the current VS Code folder. The agent uses short labels, resolves relative targets against the session folder, and puts an absolute path in the link target only when the file is outside the session folder.
 
-The deployed provider profile (endpoint, credential reference, model entry, and
-the default model) is written by the launch overlay at the command-line layer,
-above the profile. A Models-page edit to those values cannot win: the overlay
-replaces the row's configuration and the configuration editor refuses the save.
-Changing the company model or its limits is therefore a deployment change
-(`dsh.llmModel`, `dsh.llmContextWindow`, `dsh.llmMaxTokens`), not a profile edit.
+A saved model list is kept across launches while it contains a usable entry. Fetch available models to add models from the gateway, or reset the model list to inherit the full deployment catalog.
 
-The company route's Models card keeps its endpoint, model list, and limits
-read-only, but its discovery action stays available because it only reads the
-endpoint. Each listed candidate offers **Use this model**, which saves that id to
-global `dsh.llmModel` through the Webview transport; it does not write the
-profile. The card names the saved model, and the existing saved-versus-active
-notice offers `Restart DSH`, after which the overlay generates the real model
-entry. Other provider routes keep their own editable endpoints and model lists,
-so the action appears only on the deployment-owned route.
+The bundled company endpoint defaults its model catalog to text and image input. Models discovered later inherit the same default. An explicit input choice in Models takes precedence.
 
-The overlay pins `agent-default-model` to the company route and its model.
-Without that pin a fresh profile keeps the composition default
-(`deepseek-official/deepseek-flash`) and tries the public provider first. A
-profile-owned model selection would need a first-run step that seeds the
-profile; this extension does not add a second writer for that value.
+A successful listing is cached for 15 minutes for the same endpoint and credential. A temporary outage can reuse the last listing for that pair. Changing the credential queries the gateway again. Configuring a different endpoint through **DSH: Configure Company Endpoint** clears the saved model preference.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `dsh.providerMode` | `openai-compatible` | `deepseek` selects the public DeepSeek API instead |
 | `dsh.providerRoute` | `company` | Route name selected by requests (lowercase, hyphenated) |
-| `dsh.llmBaseUrl` | — | Chat Completions root, for example `http://llm.lan:8000/v1` |
-| `dsh.llmModel` | — | Model id the company route serves and lists |
+| `dsh.llmBaseUrl` | Company gateway | Chat Completions root |
+| `dsh.llmModel` | Qwen thinking variant | Preferred discovered model and fallback when discovery is unavailable |
 | `dsh.llmApiKeyEnv` | `DSH_LLM_API_KEY` | Environment name carrying the key into the application |
-| `dsh.llmContextWindow` | unset | Context window written into the route's model entry |
-| `dsh.llmMaxTokens` | unset | Output-token cap written into the route's model entry |
+| `dsh.llmContextWindow` | 0 (automatic) | Context fallback when a model listing omits capacity. Zero selects 256K for the bundled company endpoint or 1M for other compatible endpoints. |
+| `dsh.llmMaxTokens` | 0 (automatic) | Use the advertised output limit when available. The bundled company endpoint uses context-based sizing when output metadata is absent. Set a positive budget to override this default. |
 
-`dsh.llmContextWindow` and `dsh.llmMaxTokens` describe the deployed model rather
-than the adapter. Unset leaves pi-ai's adapter defaults in place: a context
-window of 1,000,000 tokens and an output capability of 128,000 tokens. Those are
-assumptions, not measurements of the gateway; set the values the endpoint
-actually serves, and do not infer them from a model name.
 
 The key itself lives in VS Code `SecretStorage`, never in the generated overlay
 or the Harness home. `llm-pi-ai` resolves the `apiKeyEnv` reference per request

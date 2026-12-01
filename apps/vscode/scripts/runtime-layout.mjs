@@ -24,6 +24,9 @@ export const RUNTIME_ARCH = 'x64'
 /** Debug symbol files that no runtime path loads. */
 const DEBUG_SYMBOL = /\.pdb$/iu
 
+/** JavaScript source maps: developer references production never loads. */
+const SOURCE_MAP = /\.map$/iu
+
 /** Native object files whose directory names platform-specific binaries. */
 const NATIVE_BINARY = /\.(node|dll|dylib|so)$/iu
 
@@ -50,6 +53,12 @@ export const RUNTIME_RULES = Object.freeze([
     packageName: null,
     test: path => DEBUG_SYMBOL.test(path),
     reason: 'Windows program database files are debug symbols; production runs load no debugger and the package licenses stay.',
+  },
+  {
+    id: 'source-maps',
+    packageName: null,
+    test: path => SOURCE_MAP.test(path),
+    reason: 'Source maps are developer references; production executes the bundled JavaScript and never loads them.',
   },
   {
     id: 'node-pty-foreign-prebuilds',
@@ -146,6 +155,7 @@ export function validateRuntime(root) {
     for (const file of listFiles(directory)) {
       const relativePath = relative(directory, file).split('\\').join('/')
       if (DEBUG_SYMBOL.test(relativePath)) failures.push(`debug symbol remains: ${packageName}/${relativePath}`)
+      if (SOURCE_MAP.test(relativePath)) failures.push(`source map remains: ${packageName}/${relativePath}`)
       if (packageName === 'node-pty' && /^prebuilds\//u.test(relativePath)
         && !/^prebuilds\/win32-x64\//u.test(relativePath)) {
         failures.push(`foreign node-pty prebuild remains: ${relativePath}`)

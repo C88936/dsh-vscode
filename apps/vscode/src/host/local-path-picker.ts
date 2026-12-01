@@ -1,5 +1,5 @@
 /**
- * Native file-or-folder selection for the Plugins page.
+ * Native bundle and MCP executable selection for the Plugins page.
  *
  * The DSH client runs inside the Webview, where no operating-system dialog is
  * reachable; the Plugins page therefore asks the extension host for one local
@@ -15,8 +15,8 @@
 /** Archive extensions the package manager installs as a tarball spec. */
 const PLUGIN_ARCHIVES = ['tgz', 'tar.gz']
 
-/** The selection a Webview asks for: one archive file, or one package directory. */
-export type PickLocalPathKind = 'file' | 'folder'
+/** A native selection of an archive, directory, or Windows MCP executable. */
+export type PickLocalPathKind = 'file' | 'folder' | 'mcp-exe'
 
 /** A selection the webview can ask the extension host to open. */
 export interface PickLocalPathMessage {
@@ -73,7 +73,7 @@ export function isPickLocalPathMessage(value: unknown): value is PickLocalPathMe
   if (typeof value !== 'object' || value === null) return false
   const message = value as { type?: unknown; id?: unknown; kind?: unknown }
   return message.type === 'pick-local-path' && typeof message.id === 'number' && Number.isInteger(message.id)
-    && (message.kind === 'file' || message.kind === 'folder')
+    && (message.kind === 'file' || message.kind === 'folder' || message.kind === 'mcp-exe')
 }
 
 /**
@@ -84,22 +84,24 @@ export function isPickLocalPathMessage(value: unknown): value is PickLocalPathMe
  */
 export async function pickLocalPath(host: PickDialogHost, request: PickLocalPathMessage): Promise<PickLocalPathResult> {
   const archive = request.kind === 'file'
+  const executable = request.kind === 'mcp-exe'
   let selected: readonly PickedUri[] | undefined
   try {
     selected = await host.showOpenDialog({
-      canSelectFiles: archive,
-      canSelectFolders: !archive,
+      canSelectFiles: archive || executable,
+      canSelectFolders: request.kind === 'folder',
       canSelectMany: false,
-      openLabel: 'Choose for the DSH plugin install',
-      ...archive ? { filters: { 'Plugin archive': [...PLUGIN_ARCHIVES] } } : {},
+      openLabel: executable ? 'Select a local MCP executable' : 'Choose for the DSH plugin install',
+      ...(executable ? { filters: { 'Windows executable': ['exe'] } }
+        : archive ? { filters: { 'Plugin archive': [...PLUGIN_ARCHIVES] } } : {}),
     })
   } catch (error) {
     return { type: 'pick-result', id: request.id, reason: 'failed', detail: messageOf(error) }
   }
   const uri = selected?.[0]
   if (uri === undefined) return { type: 'pick-result', id: request.id, reason: 'cancelled' }
-  // A remote or virtual file system is not the companion's own disk, so its path cannot install a package here.
-  if (uri.scheme !== 'file' || uri.fsPath === '') return { type: 'pick-result', id: request.id, reason: 'unsupported' }
+  // Pass only companion-local paths to the client.
+  if (uri.scheme !== 'file' || uri.fsPath === '' || (executable && !/\.exe$/i.test(uri.fsPath))) return { type: 'pick-result', id: request.id, reason: 'unsupported' }
   return { type: 'pick-result', id: request.id, path: uri.fsPath }
 }
 

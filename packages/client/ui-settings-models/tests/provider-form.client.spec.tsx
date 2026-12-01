@@ -206,7 +206,10 @@ function firstMutate(mutate: ReturnType<typeof vi.fn>): MutateCall {
   return { ns, ops, ...expectedRevision === undefined ? {} : { expectedRevision } }
 }
 
-async function mountSection(options: Parameters<typeof scriptedFace>[0] = {}) {
+async function mountSection(
+  options: Parameters<typeof scriptedFace>[0] = {},
+  extra: { readonly deploymentOwnedRoute?: string } = {},
+) {
   const scripted = scriptedFace(options)
   const controller = new ModelsSettingsStore(
     ctxWith(scripted.face), settingsSchema, new SettingsDescribeMirror(ctxWith(scripted.face)))
@@ -218,6 +221,7 @@ async function mountSection(options: Parameters<typeof scriptedFace>[0] = {}) {
     schema: settingsSchema,
     t,
     renderSlot: () => null,
+    ...extra.deploymentOwnedRoute === undefined ? {} : { deploymentOwnedRoute: extra.deploymentOwnedRoute },
   }
   render(<ModelsSection {...injected} />)
   return { ...scripted, controller }
@@ -770,6 +774,10 @@ describe('endpoint interrogation', () => {
 
     fireEvent.click(screen.getByText(en.fetchModels))
 
+    await screen.findByText(/answered 401; check the API key/)
+    discover.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: en.retry }))
+    await waitFor(() => { expect(discover).toHaveBeenCalledOnce() })
     await screen.findByText(/answered 401; check the API key/)
     // The failure is a detour, not a dead end: hand-entry is still offered.
     expect(screen.getByRole('button', { name: en.addModel })).toBeTruthy()
@@ -1901,5 +1909,36 @@ describe('API key field', () => {
     await waitFor(() => { expect(mutate).toHaveBeenCalledOnce() })
     await waitFor(() => { expect(load).toHaveBeenCalledOnce() })
     expect(screen.queryByRole('textbox', { name: en.customRoute })).toBeNull()
+  })
+})
+
+describe('deployment-owned route', () => {
+  const company = {
+    api: 'openai-completions',
+    baseURL: 'http://llm.lan:8000/v1',
+    apiKeyEnv: 'DSH_LLM_API_KEY',
+    models: [{ id: 'pinned-model', contextWindow: 262144 }],
+  }
+
+  it('keeps the endpoint read-only while model rows stay editable and removable', async () => {
+    await mountSection(
+      { providers: { company }, baseProviders: { company }, userProviders: {} },
+      { deploymentOwnedRoute: 'company' },
+    )
+    openEditor('company')
+
+    expect(screen.getByRole('textbox', { name: en.baseUrl })).toHaveProperty('readOnly', true)
+    expect(screen.getByText(en.deploymentOwnedHint)).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: `${en.modelId} 1` })).toHaveProperty('value', 'pinned-model')
+    expect(screen.getByRole('button', { name: en.removeModel + ' 1' })).toHaveProperty('disabled', false)
+
+    expandModel(1)
+    const context = screen.getByLabelText(`${en.contextWindow} 1`) as HTMLInputElement
+    expect(context.disabled).toBe(false)
+    fireEvent.change(context, { target: { value: '1M' } })
+    fireEvent.blur(context)
+    expect(context.value).toBe('1M')
+    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
+    expect(screen.getByRole('button', { name: en.removeModel + ' 2' })).toBeTruthy()
   })
 })

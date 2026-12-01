@@ -42,6 +42,11 @@ describe('nativeResourceRequest', () => {
       .toEqual({ address, path: 'C:\\work\\docs/a.txt', line: 2 })
   })
 
+  it.each(['F:/legacy/mod.bas', '//server/share/mod.bas'])('opens the session file %s without a workspace root', path => {
+    const address = `dsh-resource://file/session/s-1/${path}`
+    expect(nativeResourceRequest({ address, line: 42 })).toEqual({ address, path, line: 42 })
+  })
+
   it('keeps an unresolved session address to let the host report it', () => {
     const address = 'dsh-resource://file/session/s-1/docs/a.txt'
     expect(nativeResourceRequest({ address, sessionId: 's-1' as SessionId })).toEqual({ address })

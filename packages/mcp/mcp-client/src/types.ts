@@ -92,6 +92,8 @@ export interface McpProbeSuccess {
   serverInfo?: { name: string; version: string }
   /** Advertised raw tool names, capped at the resolved `maxToolNames`. */
   toolNames: string[]
+  /** Advertised tool summaries in listing order, when available from the probing Host. */
+  tools?: { name: string; description?: string }[]
   /** Whether the advertised list was longer than the returned `toolNames`. */
   truncated: boolean
   /** Wall-clock duration of negotiation and listing, excluding cleanup, in milliseconds. */

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Shell guard",
+    "description": "Blocks recursive deletes and disk operations whose targets fall outside the workspace, before the command runs."
+  }
+}

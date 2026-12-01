@@ -13,10 +13,10 @@ const SESSION = 's-test' as SessionId
 async function boot(openResource: (request: { address: string; path?: string; line?: number }) => void | Promise<void>) {
   vi.stubGlobal('__DSH_TRANSPORT__', { openResource })
   const ctx = new Context()
-  const registered: unknown[] = []
+  const registered: { name?: string }[] = []
   const slots = {
     inject: vi.fn((_name: string, register: () => () => void) => ctx.effect(register)),
-    register: vi.fn((options: unknown) => {
+    register: vi.fn((options: { name?: string }) => {
       registered.push(options)
       return () => {}
     }),
@@ -61,7 +61,7 @@ describe('ui-sidebar-right native composition', () => {
     const h = await boot(openResource)
     // The native composition keeps the navigation face and the context-menu rows;
     // it registers no right-column seat, so no page surface can open.
-    expect(h.registered.map((row: { name?: string }) => row.name)).toEqual(['contextMenu.icon', 'contextMenu.content'])
+    expect(h.registered.map(row => row.name)).toEqual(['contextMenu.icon', 'contextMenu.content'])
     expect(h.slots.inject.mock.calls.map(call => call[0])).toEqual(['contextMenu.icon', 'contextMenu.content'])
     h.ctx.sidebarRight.openResource(
       'dsh-resource://file/session/s-test/docs/a%20b.txt',

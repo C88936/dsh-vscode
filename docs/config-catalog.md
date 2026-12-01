@@ -850,6 +850,8 @@ export interface ExcelLimits {
 export interface Config {
   /** Browser palette preference. */
   preference: Volatile<ThemePreference>
+  /** Sidebar and conversation appearance. */
+  appearancePreset: Volatile<AppearancePreset>
   /** Browser font size in pixels. */
   fontSize: Volatile<number>
   /** Code-block font size in pixels. */
@@ -866,6 +868,9 @@ export interface Config {
 
 /** Theme preference persisted by the product Appearance row. */
 export type ThemePreference = typeof THEME_PREFERENCES[number]
+
+/** Appearance independent of palette preference and font settings. */
+export type AppearancePreset = typeof APPEARANCE_PRESETS[number]
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-theme -->
 
@@ -3080,7 +3085,7 @@ export interface PlanModeConfig {
 
 - `inject`: `loader` · `profileContext`
 - `refs`: [`NpmFileSource`](subsystems/boot.md)
-- `source`: [`packages/boot/plugin-manager/src/index.ts:56`](../packages/boot/plugin-manager/src/index.ts)
+- `source`: [`packages/boot/plugin-manager/src/index.ts:61`](../packages/boot/plugin-manager/src/index.ts)
 
 ```ts config-catalog
 /** The pnpm executable, registries, and limits for diagnostics, lookups and connection checks. */
@@ -3117,8 +3122,17 @@ export interface Config {
   detailImageMaxBytes?: number
   /** Deadline of one npm file CDN request for an offered bundle's detail document. */
   detailFetchTimeoutMs?: number
-  /** npm file CDNs that offered bundles are read from, in order; a read's `npmFileSources` moves the CDNs it names first. */
+  /**
+   * npm file CDNs that offered bundles are read from, in order; a read's `npmFileSources` moves the CDNs it names first.
+   * An empty list disables reading public package files, so an offered bundle's description is unavailable.
+   */
   detailNpmFileSources?: NpmFileSource[]
+  /**
+   * What a local install may rely on. `allow-unproven` keeps the ordinary pnpm path for a package without a prepared
+   * closure; `require-record` refuses it before pnpm, so a deployment cannot reach its configured registry for a
+   * dependency closure nobody verified.
+   */
+  localInstallPolicy?: 'allow-unproven' | 'require-record'
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-plugin-manager -->
@@ -3155,7 +3169,10 @@ export interface Config {
   detailCacheDir?: string
   /** Deadline for a Git index read and for each Git command used to read an index or plugin details. */
   detailGitTimeoutMs: number
-  /** npm file CDNs read in order; a read's `npmFileSources` moves the CDNs it names first. */
+  /**
+   * npm file CDNs read in order; a read's `npmFileSources` moves the CDNs it names first. An empty list disables reading
+   * public npm package files, so a version without a repository document has no detail.
+   */
   detailNpmFileSources: NpmFileSource[]
   /** Hosts serving the GitLab repository files API. */
   detailGitlabHosts: string[]
@@ -3800,6 +3817,40 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-shell-env -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-shell-guard -->
+<a id="deepseek-aidsh-shell-guard"></a>
+
+## `@deepseek-ai/dsh-shell-guard`
+
+- `inject`: `tools`
+- `source`: [`packages/guard/shell-guard/src/index.ts:16`](../packages/guard/shell-guard/src/index.ts)
+
+```ts config-catalog
+/** Row config accepted from `cordis.yml`, validated by `normalizeConfig`. */
+export type Config = ShellGuardConfig
+
+/** Raw row configuration accepted from `cordis.yml`. */
+export interface ShellGuardConfig {
+  /** Whether the policy runs at all; `false` keeps the row mounted but inert. */
+  readonly enabled?: boolean
+  /** Absolute workspace root that relative targets resolve against; defaults to the process directory. */
+  readonly workspaceRoot?: string
+  /** Extra absolute roots that count as inside the workspace. */
+  readonly additionalRoots?: readonly string[]
+  /** Command prefixes allowed to bypass this policy. */
+  readonly allowCommands?: readonly string[]
+  /** Tool names whose command text is judged. */
+  readonly shellTools?: readonly string[]
+  /** Whether network shares are protected from deletion, or from writes too. */
+  readonly protectNetworkPaths?: boolean
+  /** `no-delete` refuses every delete on a share; `read-only` refuses writes as well. */
+  readonly networkPathMode?: 'no-delete' | 'read-only'
+  /** Drive letters mapped to network shares, such as `Z`. */
+  readonly protectedDriveLetters?: readonly string[]
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-shell-guard -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-skill -->
 <a id="deepseek-aidsh-skill"></a>
@@ -4742,6 +4793,87 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-fs -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-fs-encoded-source -->
+<a id="deepseek-aidsh-tool-fs-encoded-source"></a>
+
+## `@deepseek-ai/dsh-tool-fs-encoded-source`
+
+- `inject`: `tools` · `fs` · `systemPrompt` · `subprocess` · `workingDirectory`
+- `source`: [`packages/fs/tool-fs-encoded-source/src/encoding-policy.ts:54`](../packages/fs/tool-fs-encoded-source/src/encoding-policy.ts)
+
+```ts config-catalog
+/** Plugin config: the encoding policy plus every read, grep, and glob cap. */
+export interface Config {
+  /** Whether an over-cap `glob` page is sampled across top-level entries; required so the ordering choice is explicit. */
+  sampleOverCapGlobResults: boolean
+  /** Ordered per-file encoding rules. The first matching glob decides. */
+  rules?: SourceEncodingRule[]
+  /** Opt-in legacy codepage fallbacks, consulted only after strict UTF-8 fails. */
+  fallback?: LegacyFallbackRule[]
+  /** Max bytes of one file the grep mirror reads to resolve its encoding. */
+  sourceMaxBytes?: number
+  /** Default and maximum number of lines returned by one `read` call. */
+  readLimit?: number
+  /** Maximum characters returned for a single line before truncation. */
+  readMaxLineLength?: number
+  /** Maximum bytes returned for the selected lines of one `read` call. */
+  readMaxBytes?: number
+  /** Files at or above this size stream instead of loading whole into memory; streamed reads decode BOM, rules, or strict UTF-8 only. */
+  readStreamMinSize?: number
+  /** Max paths one `glob` call retains inline. */
+  globMaxResults?: number
+  /** Max flat matches one `grep` call retains inline. */
+  grepMaxMatches?: number
+  /** Max bytes retained for one matched-line preview. */
+  grepMaxLineBytes?: number
+  /** Max bytes of one search's serialized `presentationMeta`. */
+  searchMetaMaxBytes?: number
+  /** Max complete raw `rg` stdout one search parses. */
+  rawOutputMaxBytes?: number
+  /** Terminate-escalation grace (ms) handed to the subprocess seam. */
+  graceMs?: number
+  /** Max bytes retained for one search's stderr tail. */
+  stderrMaxBytes?: number
+  /** Cooperative tool-call budget (ms) on all three tools. */
+  timeoutMs?: number
+}
+
+/** One ordered per-file rule: the first glob that matches a path decides its encoding. */
+export interface SourceEncodingRule {
+  /** Glob matched against the workdir-relative path, or the basename when it contains no `/`. */
+  glob: string
+  /** Encoding this file's bytes are decoded with. */
+  encoding: SourceEncoding
+  /** Only `decode` is defined: this package never writes legacy files. */
+  mode: 'decode'
+}
+
+/**
+ * One opt-in legacy fallback. It applies only when the strict UTF-8 decode
+ * fails, and only to paths matching its `directories` or `extensions`; an
+ * entry that names neither limits nothing and is rejected at load.
+ */
+export interface LegacyFallbackRule {
+  /** Codepage the fallback decodes with. */
+  encoding: LegacyEncoding
+  /** Directories the fallback is limited to, absolute or relative to the session working directory. Empty means "any directory this entry's extensions reach". */
+  directories: string[]
+  /** File suffixes (with the leading dot) the fallback is limited to. Empty means "any extension inside this entry's directories". */
+  extensions: string[]
+}
+
+/** Every encoding a read may resolve to, including the two UTF-8 forms. */
+export type SourceEncoding = 'utf-8' | 'utf-8-bom' | LegacyEncoding
+
+/**
+ * One legacy codepage a file may be decoded through. `gbk` and `gb2312` both
+ * decode with the GBK converter: GB2312 is a subset of GBK, and the platform
+ * decoder named `gb2312` is that same converter.
+ */
+export type LegacyEncoding = 'gbk' | 'gb2312' | 'gb18030' | 'utf-16le' | 'utf-16be'
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-fs-encoded-source -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-fs-search -->
 <a id="deepseek-aidsh-tool-fs-search"></a>
 
@@ -5643,6 +5775,8 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-client-ui-settings` | — | [`packages/client/ui-settings/src/index.ts`](../packages/client/ui-settings/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-settings-agent-loop` | — | [`packages/client/ui-settings-agent-loop/src/index.ts`](../packages/client/ui-settings-agent-loop/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-settings-general` | — | [`packages/client/ui-settings-general/src/index.ts`](../packages/client/ui-settings-general/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-settings-plugin-inventory` | — | [`packages/client/ui-settings-plugin-inventory/src/index.ts`](../packages/client/ui-settings-plugin-inventory/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-settings-plugins` | — | [`packages/client/ui-settings-plugins/src/index.ts`](../packages/client/ui-settings-plugins/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-settings-session-log` | — | [`packages/client/ui-settings-session-log/src/index.ts`](../packages/client/ui-settings-session-log/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-settings-shell` | — | [`packages/client/ui-settings-shell/src/index.ts`](../packages/client/ui-settings-shell/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-settings-subagent` | — | [`packages/client/ui-settings-subagent/src/index.ts`](../packages/client/ui-settings-subagent/src/index.ts) |

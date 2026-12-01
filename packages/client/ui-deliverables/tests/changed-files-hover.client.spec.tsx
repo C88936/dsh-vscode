@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ChangedFiles } from '../src/client/ChangedFiles.tsx'
+import type { DeliverablesInjected } from '../src/client/Deliverables.tsx'
 import { ChangesDiffStore } from '../src/client/changes-diff.ts'
 import { changesDiffUrl } from '../src/changes.ts'
 import { en } from '../src/client/locales.ts'
@@ -17,19 +18,34 @@ afterEach(() => { cleanup(); vi.useRealTimers() })
 const sessionId = brandString<SessionId>('hover-session')
 const files = ['main.ts', 'second.ts'].map(path => ({ path, display: path, added: 1, deleted: 1 }))
 
-function mount(fileCount = 2) {
+function mount(fileCount = 2, nativeReview = false) {
   const diffs = new ChangesDiffStore()
   const loadChangesDiff = vi.fn<ChangesDiffStore['load']>().mockResolvedValue(undefined)
-  const openReview = vi.fn()
+  const openReview = vi.fn<(index: number) => ReturnType<DeliverablesInjected['openChangesReview']>>()
   const subscribe = diffs.state.subscribe.bind(diffs.state)
   const getSnapshot = diffs.state.getSnapshot.bind(diffs.state)
   const changes = { seq: 5, cwd: '/workspace', files: files.slice(0, fileCount), total: fileCount, added: fileCount, deleted: fileCount }
-  const view = render(<ChangedFiles changes={changes}
+  const view = render(<ChangedFiles changes={changes} nativeReview={nativeReview}
     sessionId={sessionId} t={makeTranslate(en)} openReview={openReview}
     loadChangesDiff={loadChangesDiff}
     useChangesDiff={select => select(useSyncExternalStore(subscribe, getSnapshot))} />)
-  return { view, diffs, loadChangesDiff, openReview, row: screen.getByRole('button', { name: 'View changes to main.ts' }) }
+  return { view, diffs, loadChangesDiff, openReview, row: screen.getByRole('button', { name: 'View changes to main.ts',
+    description: '/workspace/main.ts' }) }
 }
+
+it('reports a native comparison failure and lets the user retry', async () => {
+  const { row, openReview } = mount(2, true)
+  openReview.mockResolvedValueOnce('error').mockResolvedValueOnce(undefined)
+  fireEvent.click(row)
+  expect(row.getAttribute('aria-disabled')).toBe('true')
+  fireEvent.click(row)
+  expect(openReview).toHaveBeenCalledTimes(1)
+  await act(async () => {})
+  expect(screen.getByRole('status').textContent).toBe('Could not read the changes')
+  await act(async () => { fireEvent.click(row) })
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(openReview).toHaveBeenCalledTimes(2)
+})
 
 it.each([1, 2])('reads only after 500ms and renders the selected comparison with %i files', (fileCount) => {
   const { row, diffs, loadChangesDiff, openReview } = mount(fileCount)

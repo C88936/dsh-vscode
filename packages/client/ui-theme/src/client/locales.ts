@@ -2,6 +2,9 @@
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
+  'fontPreset.title': '字体预设',
+  'fontPreset.saveFailed': '无法保存样式预设，请重试',
+  'fontPreset.codex': 'Codex 样式',
   'appearance.title': '外观',
   'appearance.light': '浅色',
   'appearance.dark': '深色',
@@ -34,6 +37,9 @@ export type ThemeKey = keyof typeof zh
 
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
+  'fontPreset.title': 'Font preset',
+  'fontPreset.saveFailed': 'Could not save the style preset. Try again.',
+  'fontPreset.codex': 'Codex style',
   'appearance.title': 'Appearance',
   'appearance.light': 'Light',
   'appearance.dark': 'Dark',
@@ -63,6 +69,9 @@ export const en = {
 
 /** Japanese copy, checked against the English keys. */
 export const ja = {
+  'fontPreset.title': 'フォントのプリセット',
+  'fontPreset.saveFailed': 'スタイルのプリセットを保存できませんでした。もう一度お試しください。',
+  'fontPreset.codex': 'Codex スタイル',
   'appearance.title': '外観',
   'appearance.light': 'ライト',
   'appearance.dark': 'ダーク',
@@ -92,6 +101,9 @@ export const ja = {
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
+  'fontPreset.title': 'Preajuste de fuente',
+  'fontPreset.saveFailed': 'No se pudo guardar el estilo. Inténtalo de nuevo.',
+  'fontPreset.codex': 'Estilo Codex',
   'appearance.title': 'Apariencia',
   'appearance.light': 'Claro',
   'appearance.dark': 'Oscuro',
@@ -121,6 +133,9 @@ export const es = {
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
+  'fontPreset.title': 'Préréglage de police',
+  'fontPreset.saveFailed': 'Impossible d’enregistrer le style. Réessayez.',
+  'fontPreset.codex': 'Style Codex',
   'appearance.title': 'Apparence',
   'appearance.light': 'Clair',
   'appearance.dark': 'Sombre',
@@ -150,6 +165,9 @@ export const fr = {
 
 /** German dictionary, checked against the English keys. */
 export const de = {
+  'fontPreset.title': 'Schriftvorgabe',
+  'fontPreset.saveFailed': 'Der Stil konnte nicht gespeichert werden. Versuchen Sie es erneut.',
+  'fontPreset.codex': 'Codex-Stil',
   'appearance.title': 'Aussehen',
   'appearance.light': 'Hell',
   'appearance.dark': 'Dunkel',
@@ -179,6 +197,9 @@ export const de = {
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
+  'fontPreset.title': 'Набор шрифтов',
+  'fontPreset.saveFailed': 'Не удалось сохранить стиль. Попробуйте снова.',
+  'fontPreset.codex': 'Стиль Codex',
   'appearance.title': 'Внешний вид',
   'appearance.light': 'Светлая',
   'appearance.dark': 'Тёмная',
@@ -208,6 +229,9 @@ export const ru = {
 
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
+  'fontPreset.title': 'Predefinição de fontes',
+  'fontPreset.saveFailed': 'Não foi possível salvar o estilo. Tente novamente.',
+  'fontPreset.codex': 'Estilo Codex',
   'appearance.title': 'Aparência',
   'appearance.light': 'Claro',
   'appearance.dark': 'Escuro',

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { Menu } from '../src/Menu.tsx'
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); document.body.removeAttribute('data-dsh-vscode'); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 describe('Menu anchor minimum width', () => {
   it('registers only the external trigger as its anchor', () => {
@@ -48,6 +48,24 @@ describe('Menu anchor minimum width', () => {
     expect(readRect).not.toHaveBeenCalled()
   })
 })
+
+it.each([{ anchorTop: 120, menuTop: 164 }, { anchorTop: 350, menuTop: 266 }])(
+  'keeps a VS Code portal beside its trigger at y=$anchorTop', ({ anchorTop, menuTop }) => {
+    document.body.setAttribute('data-dsh-vscode', '')
+    vi.stubGlobal('innerWidth', 760)
+    vi.stubGlobal('innerHeight', 430)
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('role') === 'menu'
+        ? new DOMRect(0, 0, 144, 80)
+        : new DOMRect(600, anchorTop, 140, 40)
+    })
+    const view = render(<Menu open portal align="end" anchor={<button>Tools</button>}
+      items={[{ id: 'one', label: 'One' }]} onClose={vi.fn()} />)
+    const menu = view.getByRole('menu')
+    expect(menu.style.getPropertyValue('--dsh-menu-measured-top')).toBe(`${menuTop}px`)
+    expect(menu.style.getPropertyValue('--dsh-menu-measured-left')).toBe('596px')
+  },
+)
 
 it('passes the visible-row limit to CSS and clears it when the option is removed', () => {
   const props = { open: true, anchor: null, items: [{ id: 'one', label: 'One' }], onClose: vi.fn() }

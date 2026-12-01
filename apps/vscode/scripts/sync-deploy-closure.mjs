@@ -61,6 +61,11 @@ const dependencies = {}
 for (const name of [...closure].sort()) {
   dependencies[name] = packages.get(name).kind === 'vendor' ? 'workspace:~' : 'workspace:*'
 }
-deploy.dependencies = dependencies
+// Registry packages have no closure edge to follow (the memory plugin among
+// them); dropping them would remove rows the composition still mounts.
+const external = Object.fromEntries(
+  Object.entries(deploy.dependencies ?? {}).filter(([name]) => !packages.has(name)),
+)
+deploy.dependencies = { ...dependencies, ...external }
 writeFileSync(deployPath, `${JSON.stringify(deploy, null, 2)}\n`)
-process.stdout.write(`deploy closure: ${String(closure.size)} workspace packages\n`)
+process.stdout.write(`deploy closure: ${String(closure.size)} workspace packages, ${String(Object.keys(external).length)} registry package(s)\n`)

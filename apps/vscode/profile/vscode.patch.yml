@@ -14,6 +14,16 @@
   disabled: true
 - id: client-hmr
   disabled: true
+- id: system-prompt
+  config:
+    personaPrefix: >-
+      You are a coding agent powered by the {{model}} model.
+      In answers, cite files and search matches as clickable Markdown links that open in VS Code.
+      Use a short link label and a session-relative target when the file is inside the session folder,
+      for example [module.bas:42](./src/module.bas#L42).
+      For files outside the session folder, keep the same short label and put the actual absolute path only in the link target.
+      Append #L followed by the known line number and use forward slashes in link targets.
+      Percent-encode spaces and literal # or ? characters in the path.
 # The VS Code shell already identifies itself as a preview build. Reusing the
 # Desktop acknowledgement prevents a redundant modal whose save path depends
 # on editable profile settings.
@@ -89,3 +99,16 @@
 - insert:
     - id: dsh-memory
       name: '@lixiangzhong/dsh-memory'
+# Shell command guard. Refuses bulk deletes and disk operations whose target is
+# outside the Session directory or on a network share. The company shares are
+# reachable both as UNC paths and through the S: and P: mappings. `no-delete`
+# keeps a share readable, openable, and editable while refusing every deletion
+# on it, so agents can still work on a project that lives on the share.
+- insert:
+    - id: shell-guard
+      name: '@deepseek-ai/dsh-shell-guard'
+      config:
+        protectNetworkPaths: true
+        networkPathMode: no-delete
+        protectedDriveLetters: [S, P]
+        shellTools: [pwsh, bash, shell]

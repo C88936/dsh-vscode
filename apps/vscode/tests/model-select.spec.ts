@@ -3,7 +3,7 @@
  * and the selection flow that saves one model and offers the restart.
  */
 import { describe, expect, it, vi } from 'vitest'
-import { fetchCompanyModels, parseModelIds, selectCompanyModel } from '../src/host/model-select.ts'
+import { fetchCompanyModels, parseCompanyModels, parseModelIds, selectCompanyModel } from '../src/host/model-select.ts'
 
 /** A fetch double that records calls and returns one canned response. */
 function response(body: unknown, status = 200): typeof fetch {
@@ -28,6 +28,18 @@ describe('parseModelIds', () => {
     expect(parseModelIds({ data: 'nope' })).toEqual([])
     expect(parseModelIds(null)).toEqual([])
     expect(parseModelIds({})).toEqual([])
+  })
+
+  it('keeps valid advertised limits and leaves missing or invalid fields unset', () => {
+    expect(parseCompanyModels({ data: [
+      { id: 'a', context_length: 262_144, max_output_tokens: 32_768 },
+      { id: 'b', context_window: -1, max_completion_tokens: 8192 },
+      { id: 'c', max_input_tokens: 100_000 },
+    ] })).toEqual([
+      { id: 'a', contextWindow: 262_144, maxTokens: 32_768 },
+      { id: 'b', maxTokens: 8192 },
+      { id: 'c' },
+    ])
   })
 })
 

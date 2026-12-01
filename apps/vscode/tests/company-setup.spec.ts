@@ -116,7 +116,7 @@ describe('configureCompanyEndpoint', () => {
     expect(host.restart).toHaveBeenCalledOnce()
     expect(refresh).toHaveBeenCalledOnce()
     expect(native.infos).toEqual([
-      'DSH restarted with the company endpoint. No model is selected for it yet; open Models, fetch the available models, and choose one.',
+      'DSH restarted with the company endpoint. Available models appear in Models.',
     ])
     // The key never reaches the diagnostic log.
     expect(lines.join('\n')).not.toContain('lan-key')
@@ -165,7 +165,7 @@ describe('configureCompanyEndpoint', () => {
     }))
 
     expect(askBaseUrl).toHaveBeenCalledWith(' http://llm.lan:8000/v1 ')
-    expect(native.infos).toEqual(['DSH restarted with the company endpoint and company-model.'])
+    expect(native.infos).toEqual(['DSH restarted with the company endpoint. Available models appear in Models.'])
     // The unchanged endpoint keeps its model selection.
     expect(native.updated.map(entry => entry.key)).toEqual(['llmBaseUrl', 'providerMode'])
   })
@@ -184,7 +184,7 @@ describe('configureCompanyEndpoint', () => {
     // the unconfigured placeholder until discovery names one the new endpoint serves.
     expect(native.updated).toContainEqual({ key: 'llmModel', value: '', target: 1 })
     expect(native.infos).toEqual([
-      'DSH restarted with the company endpoint. No model is selected for it yet; open Models, fetch the available models, and choose one.',
+      'DSH restarted with the company endpoint. Available models appear in Models.',
     ])
   })
 

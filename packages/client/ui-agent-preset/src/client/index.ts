@@ -36,6 +36,9 @@ import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { AgentPresetLabel } from './AgentPresetLabel.tsx'
 import { CreatePluginMenuItem } from './CreatePluginMenuItem.tsx'
 import { ManagedSkillsTab } from './ManagedSkillsTab.tsx'
+import { ManagedMcpTab } from './ManagedMcpTab.tsx'
+import { createManagedMcp } from './managed-mcp.ts'
+import { managedMcpDictionaries } from './locales/managed-mcp.ts'
 import { managedSkillDictionaries } from './locales/managed-skills.ts'
 import type { AgentPresetLabelInjected } from './AgentPresetLabel.tsx'
 import { AgentPresetSeat } from './AgentPresetSeat.tsx'
@@ -255,16 +258,42 @@ export function apply(ctx: ClientContext): void {
         startCreatorDraft,
       }),
     }, CreatePluginMenuItem))
-    const carrier = (globalThis as { __DSH_TRANSPORT__?: { managesExtensions?: boolean } }).__DSH_TRANSPORT__
+    const carrier = (globalThis as { __DSH_TRANSPORT__?: {
+      managesExtensions?: boolean
+      projectPath?: string | null
+      launchWorkspacePath?: string
+      openResource?: (request: { address: string; path: string }) => Promise<void>
+      revealSkillFile?: (path: string) => Promise<void>
+      pickMcpExecutable?: () => Promise<{ path?: string; reason?: string }>
+    } }).__DSH_TRANSPORT__
     if (carrier?.managesExtensions === true) {
       const namespace = 'plugins.managedSkills'
       scope.effect(() => scope.locale.register(namespace, managedSkillDictionaries), 'ui-agent-preset: Skills dictionaries')
       scope.slots.inject('plugins.tab', () => scope.slots.register({
         name: 'plugins.tab', id: 'managed-skills', order: -20, locale: namespace, label: () => scope.locale.bind(namespace)('tab'),
-        inject: () => ({ start: (name: string, workspaceId: Parameters<typeof scope.uiWorkspace.startSession>[0]) => {
-          scope.uiWorkspace.startSession(workspaceId, { prompt: '/' + name + ' ', fresh: true })
-        } }),
+        inject: () => ({
+          projectPath: carrier.projectPath ?? null,
+          launchWorkspacePath: carrier.launchWorkspacePath,
+          openSkillFile: async (path: string, reveal: boolean) => {
+            if (reveal && carrier.revealSkillFile !== undefined) await carrier.revealSkillFile(path)
+            else if (!reveal && carrier.openResource !== undefined) await carrier.openResource({ path, address: path })
+            else throw new Error('Skill file action unavailable')
+          },
+          start: (name: string, workspaceId: Parameters<typeof scope.uiWorkspace.startSession>[0]) => {
+            scope.uiWorkspace.startSession(workspaceId, { prompt: '/' + name + ' ', fresh: true })
+          },
+        }),
       }, ManagedSkillsTab))
+      scope.inject(['remote.mcpManager'], (mcpScope: ClientContext) => {
+        const namespace = 'plugins.managedMcp'
+        const actions = createManagedMcp(mcpScope)
+        mcpScope.effect(() => mcpScope.locale.register(namespace, managedMcpDictionaries), 'MCP dictionaries')
+        mcpScope.slots.inject('plugins.tab', () => mcpScope.slots.register({
+          name: 'plugins.tab', id: 'managed-mcp', order: -10, locale: namespace,
+          label: () => mcpScope.locale.bind(namespace)('tab'),
+          inject: () => ({ ...actions, pickExe: carrier.pickMcpExecutable }),
+        }, ManagedMcpTab))
+      })
     }
   })
 

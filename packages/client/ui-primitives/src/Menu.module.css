@@ -79,6 +79,20 @@
 .portal[data-match-anchor-width] { min-width: min(anchor-size(width), calc(100vw - 24px)); }
 .portal[data-context-menu] { --dsh-menu-window-top: 12px; }
 
+.portal[data-anchor-side][data-measured-position] {
+  top: max(var(--dsh-menu-window-top), var(--dsh-menu-measured-top));
+  left: var(--dsh-menu-measured-left);
+  bottom: auto;
+  right: auto;
+  justify-self: start;
+  align-self: start;
+  position-try-fallbacks: none;
+}
+
+.portal[data-measured-position][data-match-anchor-width] {
+  min-width: min(144px, calc(100vw - 24px));
+}
+
 @position-try --dsh-menu-below {
   top: max(var(--dsh-menu-window-top), calc(anchor(bottom) + 4px));
   bottom: 12px;

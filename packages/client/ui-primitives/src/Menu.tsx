@@ -12,6 +12,7 @@ import { focusWithoutRing } from './focus.ts'
 import { touchModality } from './input-modality.ts'
 import { MenuSurface } from './MenuSurface.tsx'
 import { SearchField } from './SearchField.tsx'
+import { observeMeasuredMenu } from './measure-menu-position.ts'
 import css from './Menu.module.css'
 
 /** Selectable row (optionally with a nested submenu). */
@@ -135,7 +136,8 @@ function menuButtons(container: HTMLElement | null): HTMLButtonElement[] {
  * @param props.align - list alignment against the anchor (default 'start').
  * @param props.side - open below (`bottom`, default) or above (`top`) the anchor.
  * @param props.portal - render the list into document.body, fixed-positioned
- * with CSS anchor positioning; it follows browser zoom and may exceed the
+ * with CSS anchor positioning or trigger measurement in VS Code and on older engines.
+ * It follows browser zoom and may exceed the
  * visual viewport. Use when an ancestor's overflow clipping would crop the
  * in-place list; default false keeps the pure-CSS in-place behavior.
  * @param props.closeOnPointerLeave - close the list once the pointer has left
@@ -301,6 +303,13 @@ export function Menu({ open, anchor, items = [], children, submenuBackLabel, sel
   const anchorName = `--dsh-menu-trigger-${menuId.replaceAll(':', '')}`
   const [externalAnchor, setExternalAnchor] = useState<HTMLElement | null>(null)
   const positioned = !portal || anchorRef === undefined || externalAnchor !== null
+  const measured = portal && typeof document !== 'undefined' && document.body.hasAttribute('data-dsh-vscode')
+  useLayoutEffect(() => {
+    const anchor = anchorRef === undefined ? rootRef.current : externalAnchor
+    const list = listRef.current
+    if (!open || !measured || anchor === null || list === null) return
+    return observeMeasuredMenu(anchor, list, { side, align, minWidthFromAnchor })
+  }, [open, measured, externalAnchor, anchorRef, side, align, minWidthFromAnchor, point])
   // External refs can attach after this component or replace their element
   // without changing ref identity. Publish the anchor after all refs commit.
   useEffect(() => {
@@ -569,7 +578,7 @@ export function Menu({ open, anchor, items = [], children, submenuBackLabel, sel
   </>
   const visible = exiting === undefined && !submenu.page
   const cardStyle: CSSProperties & { '--dsh-menu-visible-rows'?: number } = {
-    positionAnchor: portal ? anchorName : undefined,
+    positionAnchor: portal && !measured ? anchorName : undefined,
     ...(maxVisibleRows === undefined ? {} : { '--dsh-menu-visible-rows': maxVisibleRows }),
   }
   const updateSearch = (value: string): void => {
@@ -585,6 +594,7 @@ export function Menu({ open, anchor, items = [], children, submenuBackLabel, sel
       data-anchor-side={portal ? side : undefined}
       data-anchor-align={portal ? align : undefined}
       data-match-anchor-width={portal && minWidthFromAnchor ? '' : undefined}
+      data-measured-position={measured ? '' : undefined}
       data-menu-popup={visible && hasSearch ? '' : undefined}
       role={visible && !hasSearch ? 'menu' : undefined}
       aria-hidden={visible ? undefined : true}

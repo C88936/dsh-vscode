@@ -21,6 +21,17 @@
   gap: var(--dsh-assistant-block-gap);
 }
 
+:global(:where(body[data-dsh-codex-style])) .body {
+  --dsh-assistant-block-gap: 14px;
+}
+
+:global(body[data-dsh-codex-style]) .markdown {
+  /* Match the tested text paint layer without transforming the application root. */
+  will-change: transform;
+  --dsw-alias-label-primary: var(--dsh-preset-assistant-ink);
+  --dsh-markdown-paragraph-gap: 14px;
+}
+
 /* A step-group reasoning part (its Chat seat carries data-chat-group-part)
    holds only reasoning rows, which are process rows: they sit 4px apart, like
    rows of different steps. */

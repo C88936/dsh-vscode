@@ -29,7 +29,9 @@ const here = dirname(fileURLToPath(import.meta.url))
 const extensionRoot = resolve(here, '..')
 const repoRoot = resolve(extensionRoot, '..', '..')
 const shellRoot = join(repoRoot, 'apps', 'web', 'dist')
-const staging = join(extensionRoot, '.vsix-staging')
+// A per-process staging directory: two packaging runs in the same extension
+// root would otherwise delete each other's staged files.
+const staging = join(extensionRoot, `.vsix-staging-${String(process.pid)}`)
 const output = join(extensionRoot, 'dsh-vscode.vsix')
 const manifest = JSON.parse(readFileSync(join(extensionRoot, 'package.json'), 'utf8'))
 const standalone = process.argv.includes('--standalone')
@@ -43,6 +45,13 @@ if (runtimeIndex !== -1 && !standalone) {
 
 if (!existsSync(join(shellRoot, 'index.html'))) {
   throw new Error('dsh: apps/web/dist is missing; run pnpm run build:artifacts first')
+}
+const clientBuildProfile = readClientBuildProfile()
+if (clientBuildProfile !== 'official') {
+  throw new Error(
+    `dsh: the client artifacts were built with profile ${JSON.stringify(clientBuildProfile)}; this product ships the official brand. `
+    + 'Rebuild with DSH_BUILD_CLIENT_PROFILE=official pnpm run build:artifacts (apps/vscode/scripts/bootstrap-vscode.mjs sets it), then package again.',
+  )
 }
 if (standalone && !existsSync(runtimeRoot)) {
   throw new Error('dsh: --standalone requires apps/vscode/runtime with DSH and Node')
@@ -82,6 +91,7 @@ writeFileSync(join(staging, '[Content_Types].xml'), contentTypes())
 const files = listFiles(staging)
 writeFileSync(output, zip(files.map(file => ({ name: relative(staging, file).replaceAll('\\', '/'), path: file }))))
 process.stdout.write(`packaged ${String(files.length)} files -> ${output} (${String(Math.round(statSync(output).size / 1024 / 1024))} MB)\n`)
+rmSync(staging, { recursive: true, force: true })
 
 
 /**
@@ -98,10 +108,37 @@ function copyTree(from, to) {
       mkdirSync(target, { recursive: true })
       copyTree(source, target)
     } else {
+      // Source maps are developer references; the installed extension runs the
+      // bundled JavaScript and never loads them.
+      if (entry.name.endsWith('.map')) continue
       mkdirSync(dirname(target), { recursive: true })
       copyFileSync(source, target)
     }
   }
+}
+
+/**
+ * Read the client build profile recorded by the last complete root build.
+ *
+ * The archive carries the browser artifacts produced by that build, so the
+ * profile in the record is what the packaged sidebar brand renders.
+ * @returns the recorded profile, or undefined when the build embedded none.
+ * @throws when the record is missing or malformed.
+ */
+function readClientBuildProfile() {
+  const path = join(repoRoot, '.dsh-build', 'client-build-environment.json')
+  if (!existsSync(path)) throw new Error(`dsh: ${path} is missing; run pnpm run build:artifacts first`)
+  let record
+  try {
+    record = JSON.parse(readFileSync(path, 'utf8'))
+  } catch (error) {
+    throw new Error(`dsh: ${path} is not valid JSON (${error instanceof Error ? error.message : String(error)})`)
+  }
+  const environment = record?.environment
+  if (typeof environment !== 'object' || environment === null) {
+    throw new Error(`dsh: ${path} does not carry a build environment`)
+  }
+  return typeof environment.DSH_CLIENT_BUILD_PROFILE === 'string' ? environment.DSH_CLIENT_BUILD_PROFILE : undefined
 }
 
 /**

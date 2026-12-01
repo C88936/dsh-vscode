@@ -12,17 +12,17 @@
   cursor: pointer;
   -webkit-user-select: none;
   user-select: none;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsh-preset-sidebar-title, var(--dsw-alias-label-primary));
 }
 
 @media (hover: hover) {
   .projectRow:hover {
-    background-color: var(--dsw-alias-interactive-bg-hover);
+    background-color: var(--dsh-preset-sidebar-hover, var(--dsw-alias-interactive-bg-hover));
   }
 }
 
 .sessionRow.selected {
-  background-color: var(--dsw-alias-interactive-bg-hover);
+  background-color: var(--dsh-preset-sidebar-selected, var(--dsw-alias-interactive-bg-hover));
 }
 
 .dragPreview {
@@ -125,6 +125,20 @@
   gap: 0;
 }
 
+/* Codex style runs the list one step larger, matching the reference sidebar's
+   15 px titles without touching the font-size settings. */
+:global(body[data-dsh-codex-style]) .title {
+  font-size: 15px;
+  line-height: 21px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :global(body[data-dsh-codex-style]) .projectRow,
+  :global(body[data-dsh-codex-style]) .sessionRow {
+    height: 30px;
+  }
+}
+
 .sessionRow .title {
   margin: 0 12px 0 var(--dsh-sidebar-label-gap);
 }
@@ -220,7 +234,7 @@
   flex: none;
   font-size: 10px;
   line-height: 16px;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsh-preset-sidebar-meta, var(--dsw-alias-label-tertiary));
   margin-inline-end: -1px;
 }
 
@@ -302,7 +316,11 @@
    unguarded rule would strand that row without its ellipsis. */
 @media (hover: hover) {
   .sessionRow:hover {
-    background-color: var(--dsw-alias-interactive-bg-hover);
+    background-color: var(--dsh-preset-sidebar-hover, var(--dsw-alias-interactive-bg-hover));
+  }
+
+  .sessionRow.selected:hover {
+    background-color: var(--dsh-preset-sidebar-selected, var(--dsw-alias-interactive-bg-hover));
   }
 
   .sessionRow:hover .rowActions,

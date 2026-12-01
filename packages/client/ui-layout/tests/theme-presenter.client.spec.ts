@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { FontFamilies, ThemePreference, ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
+import type { AppearancePreset, FontFamilies, ThemePreference, ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
 import { fontFamilyVariable } from '@deepseek-ai/dsh-client-ui-theme/src/theme-settings.ts'
-import { DARK_ATTRIBUTE, THEME_SOURCE_ATTRIBUTE, ThemePresenter } from '@deepseek-ai/dsh-client-ui-layout/src/client/theme-presenter.ts'
+import { DARK_ATTRIBUTE, CODEX_STYLE_ATTRIBUTE, THEME_SOURCE_ATTRIBUTE, ThemePresenter } from '@deepseek-ai/dsh-client-ui-layout/src/client/theme-presenter.ts'
 
 const LIGHT_THEME_COLOR = 'rgb(255, 255, 255)'
 const DARK_THEME_COLOR = 'rgb(21, 21, 23)'
@@ -14,10 +14,11 @@ function snapshot(
   fontSize = 14,
   preference: ThemePreference = colorScheme,
   fontFamilies: FontFamilies = { text: '', code: '', terminal: '' },
+  appearancePreset: AppearancePreset = 'default',
 ): ThemeSnapshot {
   // The presenter must key off colorScheme, not the id — keep them distinct.
   const active = { id: `${colorScheme}-test`, colorScheme, tokens }
-  return { preference, fontSizes: { text: fontSize, code: 11, terminal: 13 }, fontFamilies, active, themes: [active], revision: 1 }
+  return { preference, appearancePreset, fontSizes: { text: fontSize, code: 11, terminal: 13 }, fontFamilies, active, themes: [active], revision: 1 }
 }
 
 function clearThemePresentation(): void {
@@ -176,6 +177,18 @@ describe('ThemePresenter', () => {
     presenter.dispose()
     expect(document.body.style.getPropertyValue('--dsh-font-family-code')).toBe('')
     expect(document.body.style.getPropertyValue('--dsh-font-family-terminal')).toBe('')
+  })
+
+  it('marks the accepted appearance independently of custom fonts and retracts it on dispose', () => {
+    const presenter = new ThemePresenter()
+    const fonts = { text: '"Inter"', code: '', terminal: '' }
+    presenter.apply(snapshot('light', {}, 14, 'light', fonts, 'codex'))
+    expect(document.body.hasAttribute(CODEX_STYLE_ATTRIBUTE)).toBe(true)
+    presenter.apply(snapshot('light', {}, 14, 'light', fonts))
+    expect(document.body.hasAttribute(CODEX_STYLE_ATTRIBUTE)).toBe(false)
+    presenter.apply(snapshot('dark', {}, 14, 'dark', fonts, 'codex'))
+    presenter.dispose()
+    expect(document.body.hasAttribute(CODEX_STYLE_ATTRIBUTE)).toBe(false)
   })
 
   it('publishes the theme source: system stays system, fixed preferences publish the resolved scheme', () => {

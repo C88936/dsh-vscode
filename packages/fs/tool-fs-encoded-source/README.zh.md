@@ -143,13 +143,19 @@ kind: "package-reference"
 
 三个指引小节保持被替代工具注册的文本，并且各自只在当前作用域内其工具可见时渲染：
 
+##### 读取指引
+
 ```markdown
 Use the read tool — not shell commands like cat — to inspect text files. Use offset and limit to continue reading large files.
 ```
 
+##### 搜索指引
+
 ```markdown
 Use the grep tool — not shell grep or rg — to search file contents. Use read on a matched file when you need surrounding context.
 ```
+
+##### 通配符指引
 
 ```markdown
 Use the glob tool — not shell find — to discover files by path pattern.
@@ -167,7 +173,7 @@ Use the glob tool — not shell find — to discover files by path pattern.
 
 #### 模型看到什么
 
-`read`、`grep` 与 `glob` 保持名称、参数模式与描述，只有一处有意改动：`read` 不再声称"UTF-8"，因为它现在按配置的编码读取文本。`grep` 仍声明其内联匹配上限与 spill 恢复路径。
+模型看到与原生套件相同的 [`read`、`grep` 与 `glob` 模式](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-fs)，只有一处有意改动：`read` 不再声称"UTF-8"，因为它现在按配置的编码读取文本。`grep` 仍声明其内联匹配上限与 spill 恢复路径。
 
 #### Token 影响
 

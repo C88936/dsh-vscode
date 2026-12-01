@@ -30,6 +30,10 @@ const { values } = parseArgs({
 // manifest and the packaged runtime on one value for any build.
 const extensionVersion = JSON.parse(readFileSync(join(repoRoot, 'apps', 'vscode', 'package.json'), 'utf8')).version
 process.env.DSH_CLIENT_VERSION = extensionVersion
+// The VS Code product ships the official DeepSeek Harness wordmark. The `local`
+// profile paints a fish mark with a build label and a version badge, and that
+// badge is unreadable at the sidebar's brand size.
+process.env.DSH_BUILD_CLIENT_PROFILE = 'official'
 if (process.env.DSH_CLIENT_COMMIT_HASH === undefined) {
   try {
     process.env.DSH_CLIENT_COMMIT_HASH = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim()

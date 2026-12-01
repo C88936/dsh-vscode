@@ -126,7 +126,7 @@
 /* Scrollbars in the column are a pointer affordance: the shell adds this
    class whenever the pointer is not inside (SidebarRoot.tsx tracks it),
    and rebinding ui-theme's indirection pair to `transparent` takes the thumb
-   out of every scroll region nested under it â€?the workspace browser's
+   out of every scroll region nested under it â€” the workspace browser's
    session list. `transparent` rather than `display: none` on the bar:
    the reservation (`scrollbar-gutter: stable` on the list) stays in force, so
    revealing the thumb never reflows a row. Rebinding contract and the two
@@ -234,8 +234,8 @@
    right edge; the rail gives every control the same base left anchor before
    the shared entry translation is applied. macOS hiddenInset titlebar: the row
    is marked `data-window-drag` in markup (SidebarRoot), so ui-web base.css's
-   single darwin rule carries the drag over its own box â€?below the top strip
-   (40â€?00px: the strip's 52px foot with the row's -12px tuck). The brand rides
+   single darwin rule carries the drag over its own box â€” below the top strip
+   (40â€“100px: the strip's 52px foot with the row's -12px tuck). The brand rides
    that box (SidebarRoot renders the wordmark as a plain span there, so the
    drag-row controls rule never subtracts it; only the local-build
    fallbacks opt out through .copyVersion); the dedicated New
@@ -268,7 +268,7 @@
 /* Brand group (figma I133:7632): the full wordmark rides the text ink
    (figma flows: the main-screen instance is black; blue is brand
    emphasis only). A button only in behavior (New Session shortcut): the
-   pointer cursor is the sole affordance â€?no hover chrome on the mark. */
+   pointer cursor is the sole affordance â€” no hover chrome on the mark. */
 .brand {
   flex: 1;
   min-width: 0;
@@ -385,7 +385,7 @@
 }
 
 /* Rail logo swap: collapsed, the toggle rests as the whale mark (brand ink,
-   no hover circle) and hovering reveals the panel icon â€?the expand
+   no hover circle) and hovering reveals the panel icon â€” the expand
    affordance (figma sidebar-hover flow). Expanded it is a plain panel icon. */
 .collapsed .toggle .panelIcon {
   display: none;

@@ -13,6 +13,7 @@ import { allowAllAccess, bindSnapshotSelector } from '@deepseek-ai/dsh-client-te
 import { FontSettingsGroup } from '../src/client/FontSettingsGroup.tsx'
 import type { FontSettingsGroupProps } from '../src/client/FontSettingsGroup.tsx'
 import { createFontRowStore } from '../src/client/settings-store.ts'
+import { type AppearancePreset, type FontFamilies, type FontSizes } from '../src/theme-settings.ts'
 
 // Every fixture carries the resource hook the resources plugin merges into GlobalStandardProps.
 const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined, reload: () => {} })) as GlobalStandardProps['useResource']
@@ -46,10 +47,12 @@ type AttentionSnapshot = Parameters<Parameters<FontSettingsGroupProps['useSessio
 const noAttention: AttentionSnapshot = new Map()
 const useSessionStatus: FontSettingsGroupProps['useSessionStatus'] = selector => selector(noAttention)
 
-function mount() {
+function mount(seed?: { families: FontFamilies; sizes: FontSizes; preset: AppearancePreset }) {
   const store = createFontRowStore().create()
-  store.actions.sync({ text: 14, code: 11, terminal: 13 }, { text: '', code: '"Iosevka"', terminal: '' }, 0)
+  store.actions.sync(seed?.sizes ?? { text: 14, code: 11, terminal: 13 },
+    seed?.families ?? { text: '', code: '"Iosevka"', terminal: '' }, seed?.preset ?? 'default', 0)
   const setFontFamily = vi.fn()
+  const setAppearancePreset = vi.fn<FontSettingsGroupProps['setAppearancePreset']>().mockResolvedValue(true)
   const setFontSize = vi.fn()
   const props: FontSettingsGroupProps = {
     useSessions: emptySessions(),
@@ -62,13 +65,51 @@ function mount() {
     actions: store.actions,
     t: (key: string) => COPY[key] ?? key,
     setFontFamily,
+    setAppearancePreset,
     setFontSize,
   }
   render(<FontSettingsGroup {...props} />)
-  return { setFontFamily, setFontSize, header: screen.getByRole('button', { name: 'More font settings' }) }
+  return { setFontFamily, setAppearancePreset, setFontSize, header: screen.getByRole('button', { name: 'More font settings' }) }
 }
 
 describe('FontSettingsGroup', () => {
+  it('writes the Codex preset without changing the configured font', () => {
+    const { setAppearancePreset } = mount()
+    fireEvent.click(screen.getByRole('button', { name: 'fontPreset.title: fontFamily.placeholder' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'fontPreset.codex' }))
+    expect(setAppearancePreset).toHaveBeenCalledWith('codex')
+  })
+
+  it('marks the Codex profile as the active preset', () => {
+    mount({ preset: 'codex', families: { text: 'Inter', code: '', terminal: '' }, sizes: { text: 14, code: 11, terminal: 13 } })
+    expect(screen.getByRole('button', { name: 'fontPreset.title: fontPreset.codex' })).toBeDefined()
+  })
+
+  it('keeps the Codex profile selected after a size-only change', () => {
+    mount({ preset: 'codex', families: { text: 'Inter', code: '', terminal: '' }, sizes: { text: 13, code: 12, terminal: 12 } })
+    expect(screen.getByRole('button', { name: 'fontPreset.title: fontPreset.codex' })).toBeDefined()
+  })
+
+  it('offers Default without the retired font presets', () => {
+    const { setAppearancePreset } = mount()
+    const picker = screen.getByRole('button', { name: 'fontPreset.title: fontFamily.placeholder' })
+    fireEvent.click(picker)
+    expect(screen.queryByRole('menuitem', { name: 'Microsoft YaHei +' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'Source Han Sans CN Heavy' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'Sarasa UI SC SemiBold' })).toBeNull()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'fontFamily.placeholder' }))
+    expect(setAppearancePreset).toHaveBeenLastCalledWith('default')
+  })
+
+  it('reports a refused appearance save beside the selected preset', async () => {
+    const { setAppearancePreset } = mount()
+    setAppearancePreset.mockResolvedValueOnce(false)
+    fireEvent.click(screen.getByRole('button', { name: 'fontPreset.title: fontFamily.placeholder' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'fontPreset.codex' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('fontPreset.saveFailed')
+    expect(screen.getByRole('button', { name: 'fontPreset.title: fontFamily.placeholder' })).toBeDefined()
+  })
+
   it('starts collapsed and toggles the font rows from the font-size row', () => {
     const g = mount()
     expect(screen.getByText('Font size')).toBeDefined()

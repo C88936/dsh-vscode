@@ -4,7 +4,7 @@ import { resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { FileTypeIcon, HoverCard, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, SessionStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
 import { changesDiffUrl, type ChangesSummary } from '../changes.ts'
-import type { DeliverablesInjected } from './Deliverables.tsx'
+import type { DeliverablesInjected, ReviewFailure } from './Deliverables.tsx'
 import { FileDiff } from './FileDiff.tsx'
 import diffCss from './FileDiff.module.css'
 import { basename } from './turn-deliverables.ts'
@@ -28,28 +28,43 @@ function Counts({ added, deleted, t }: { added: number; deleted: number } & Prop
 }
 
 /**
- * Render one turn's changed files. The header opens the turn's review in the
- * right Sidebar on its first file. A single file uses only the header; it and
+ * Render one turn's changed files. The header opens its first comparison.
+ * A single file uses only the header; it and
  * multi-file rows preview their comparison after a 500ms hover.
  * @param props - the recorded summary, the review opener, and localized copy.
  * @returns the card.
  */
-export function ChangedFiles({ changes, openReview, t, sessionId, useChangesDiff, loadChangesDiff }: {
+export function ChangedFiles({ changes, nativeReview, openReview, t, sessionId, useChangesDiff, loadChangesDiff }: {
   /** The served summary with the sequence of the event that announced it; paths resolve against its `cwd`. */
   changes: Pick<ChangesSummary, 'cwd' | 'files' | 'total' | 'added' | 'deleted'> & { seq: number }
+  /** The header opens just the first comparison in a native editor. */
+  nativeReview: boolean
   /** Open the turn's review on the file at an original summary index. */
-  openReview: (index: number) => void
+  openReview: (index: number) => void | Promise<ReviewFailure | void>
 } & PropsLocale<typeof NS> & PreviewProps) {
   const cardRef = useRef<HTMLDivElement>(null)
   const pathDescriptionId = useId()
   const [expanded, setExpanded] = useState(false)
+  const [review, setReview] = useState<{ sessionId: typeof sessionId; seq: number; status: ReviewFailure | 'loading' }>()
+  const reviewStatus = review?.sessionId === sessionId && review.seq === changes.seq ? review.status : undefined
+  function activateReview(index: number): void {
+    if (reviewStatus === 'loading') return
+    const opened = openReview(index)
+    if (opened === undefined) return
+    const pending = { sessionId, seq: changes.seq, status: 'loading' } as const
+    setReview(pending)
+    void opened.then(failure => setReview(current => current !== pending ? current
+      : failure === undefined ? undefined : { ...pending, status: failure }))
+  }
   const singleFile = changes.total === 1 ? changes.files[0] : undefined
   const foldable = changes.files.length > COLLAPSED_ROWS
   const rows = foldable && !expanded ? changes.files.slice(0, COLLAPSED_ROWS) : changes.files
+  const headerFile = nativeReview ? changes.files[0] : singleFile
   const header = <button type="button" className={css.header}
-    aria-label={singleFile === undefined ? t('changes.openReview') : t('changes.viewDiff', { name: singleFile.display })}
+    aria-label={headerFile === undefined ? t('changes.openReview') : t('changes.viewDiff', { name: headerFile.display })}
     aria-describedby={singleFile === undefined ? undefined : pathDescriptionId}
-    onClick={() => { openReview(0) }}>
+    aria-disabled={reviewStatus === 'loading' || undefined}
+    onClick={() => { activateReview(0) }}>
     <span className={css.tile}>
       {singleFile === undefined ? <FileTypeIcon kind="code" size={20} /> : <FileTypeIcon path={singleFile.path} size={20} />}
     </span>
@@ -61,7 +76,9 @@ export function ChangedFiles({ changes, openReview, t, sessionId, useChangesDiff
         <span className={css.statCounts}>{singleFile?.binary === true ? t('changes.binary')
           : singleFile?.oversized === true ? t('changes.oversized')
             : <Counts t={t} added={changes.added} deleted={changes.deleted} />}</span>
-        <span className={css.previewHint}>{t('presented.preview')}</span>
+        <span className={css.previewHint}>{nativeReview && headerFile !== undefined
+          ? t('changes.viewDiff', { name: headerFile.display })
+          : t('presented.preview')}</span>
       </span>
     </span>
   </button>
@@ -83,7 +100,8 @@ export function ChangedFiles({ changes, openReview, t, sessionId, useChangesDiff
             anchor={<button type="button" className={css.row}
               aria-label={t('changes.viewDiff', { name: file.display })}
               aria-describedby={`${pathDescriptionId}-${index}`}
-              onClick={() => { openReview(index) }}>
+              aria-disabled={reviewStatus === 'loading' || undefined}
+              onClick={() => { activateReview(index) }}>
               <span className={css.path}>{file.display}</span>
               <span className={css.counts}>
                 {file.binary === true ? t('changes.binary')
@@ -95,6 +113,7 @@ export function ChangedFiles({ changes, openReview, t, sessionId, useChangesDiff
         </li>
       ))}
     </ul>}
+    {reviewStatus !== undefined && <div className={css.reviewStatus} role="status">{t(`diff.${reviewStatus}`)}</div>}
     {foldable && <button type="button" className={css.toggle}
       aria-expanded={expanded}
       aria-label={t(expanded ? 'changes.collapseAria' : 'changes.expandAria', { count: String(changes.files.length) })}

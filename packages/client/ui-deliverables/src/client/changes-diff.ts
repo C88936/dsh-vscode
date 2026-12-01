@@ -44,17 +44,18 @@ export class ChangesDiffStore extends HostReadStore<ChangesDiffState> {
    * @param seq - the announcing event's sequence.
    * @param index - the file's index in the summary.
    * @param signal - cancels the request.
-   * @returns the comparison with `beforeText`/`afterText`, or undefined when
-   *   the Host no longer serves it or the response is malformed.
+   * @returns the full comparison, a missing snapshot, or a failed read.
    */
-  async readFull(sessionId: SessionId, seq: number, index: number, signal?: AbortSignal): Promise<ChangesDiff | undefined> {
+  async readFull(sessionId: SessionId, seq: number, index: number, signal?: AbortSignal): Promise<ChangesDiff | 'missing' | 'error'> {
     try {
       const response = await fetch(`${changesDiffUrl(sessionId, seq, index)}&full=1`, signal === undefined ? {} : { signal })
-      if (!response.ok) return undefined
+      if (response.status === 404) return 'missing'
+      if (!response.ok) return 'error'
       const value: unknown = await response.json()
-      return isChangesDiff(value) ? value : undefined
-    } catch {
-      return undefined
+      return isChangesDiff(value) ? value : 'error'
+    } catch (error) {
+      // Network and decoding failures use the same retryable card feedback.
+      return 'error'
     }
   }
 }

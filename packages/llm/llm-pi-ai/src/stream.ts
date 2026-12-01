@@ -31,6 +31,13 @@ export function mapUsage(usage: PiUsage): TokenUsage {
   }
 }
 
+// pi-ai's SDK-backed providers render an HTTP failure as `<status> <body>`
+// (Anthropic and OpenAI SDK `APIError`, pi-messages `<status> <statusText>: â€¦`).
+// The body can quote another hop's status, such as a gateway 500 that embeds its
+// upstream's 401, so when a message leads with a status the status rules read
+// only that status; other wordings scan the whole message.
+const LEADING_HTTP_STATUS = /^[45]\d\d\b/
+
 // XXX(pi-ai upstream): pi-ai flattens the caught error to `error.message`
 // (api/anthropic-messages.js: `errorMessage = error instanceof Error ?
 // error.message : JSON.stringify(error)`), discarding the original Error and its
@@ -39,14 +46,6 @@ export function mapUsage(usage: PiUsage): TokenUsage {
 // wrapper a bare `terminated`, so we are left pattern-matching terse words here.
 // If pi-ai ever forwards the original Error (or a fetch/dispatcher hook that lets
 // us capture the cause ourselves), classify on `code`/`cause` instead of text.
-//
-// pi-ai's SDK-backed providers render an HTTP failure as `<status> <body>`
-// (Anthropic and OpenAI SDK `APIError`, pi-messages `<status> <statusText>: â€¦`).
-// The body can quote another hop's status, such as a gateway 500 that embeds its
-// upstream's 401, so when a message leads with a status the status rules read
-// only that status; other wordings scan the whole message.
-const LEADING_HTTP_STATUS = /^[45]\d\d\b/
-
 function classifyPiAiError(message: string): BuiltinLlmFailureCode {
   const statusSource = LEADING_HTTP_STATUS.exec(message)?.[0] ?? message
   if (/\b(?:401|403)\b/.test(statusSource)) return 'AUTH'
@@ -60,15 +59,15 @@ function classifyPiAiError(message: string): BuiltinLlmFailureCode {
   if (/\btime(?:d)?\s*out\b|timeout/i.test(message)) return 'TIMEOUT'
   // A stream truncated before the provider's terminal event: each pi-ai provider
   // throws its own wording when the wire closes mid-response without a terminal
-  // event (`â€?stream ended before message_stop`, `â€?before a terminal response
-  // event`, `â€?ended without a terminal event`, `Stream ended without
+  // event (`â€¦ stream ended before message_stop`, `â€¦ before a terminal response
+  // event`, `â€¦ ended without a terminal event`, `Stream ended without
   // finish_reason`). The connection dropped mid-response, so this is a transport
   // truncation, not a model-level error.
   if (/stream ended (?:before|without)\b/i.test(message)) return 'TRANSPORT'
   if (/\b(?:network|connection|socket|fetch)\b|\bECONN[A-Z]+\b/i.test(message)
     || /\b(?:other side closed|HTTP2 request did not get a response|WebSocket closed unexpectedly)\b/i.test(message)
     // undici renders a mid-stream socket drop as a bare `terminated` (its
-    // `cause` â€?the real SocketError â€?was flattened away upstream); Node's
+    // `cause` â€” the real SocketError â€” was flattened away upstream); Node's
     // stream layer says `Premature close`.
     || /\bterminated\b|premature close/i.test(message)) {
     return 'TRANSPORT'
@@ -138,7 +137,7 @@ export function mapStopReason(message: AssistantMessage, contextWindow?: number)
 
 /**
  * Translate the pi-ai event stream into StreamChunks. pi-ai never throws
- * mid-stream â€?failures arrive as `error` events, which become error/aborted
+ * mid-stream â€” failures arrive as `error` events, which become error/aborted
  * `finish` chunks (the harness protocol's other error-delivery style).
  * @param events - one assistant turn's pi-ai event stream.
  * @param contextWindow - resolved catalog capacity for usage-based overflow detection.
@@ -158,7 +157,7 @@ export async function* toStreamChunks(
   requestedModel?: string,
   prefixDigest?: string,
 ): AsyncGenerator<StreamChunk> {
-  // pi-ai contentIndex â†?our block index map 1:1 (both count blocks from 0
+  // pi-ai contentIndex â†” our block index map 1:1 (both count blocks from 0
   // in stream order), but we track ids per index for tool calls.
   const toolIds = new Map<number, { id: string; name: string }>()
   let argumentsError: string | undefined
@@ -235,7 +234,7 @@ export async function* toStreamChunks(
         }
         return
       case 'error':
-        // In-stream error delivery (pi-ai's style) â†?error finish chunk
+        // In-stream error delivery (pi-ai's style) â†’ error finish chunk
         // (the harness's other sanctioned error path besides throwing).
         yield { type: 'usage', usage: mapUsage(event.error.usage) }
         yield {

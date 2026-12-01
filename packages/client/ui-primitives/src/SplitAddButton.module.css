@@ -1,0 +1,17 @@
+.group { display: inline-flex; flex: none; align-items: stretch; }
+.group :is(.primary, .more) { height: 32px; border-radius: var(--dsw-radius-md); font-size: 13px; line-height: 20px; }
+.group .primary { padding: 0 12px; border-start-end-radius: 0; border-end-end-radius: 0; }
+.group .more {
+  width: 32px;
+  padding: 0;
+  border-inline-start: 0.5px solid color-mix(in srgb, var(--dsw-alias-label-primary-foreground) 30%, transparent);
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+.menu { width: 320px; max-width: calc(100vw - 48px); }
+.menu [role='menuitem'] { min-height: 64px; height: auto; gap: 10px; padding: 8px 12px; }
+
+@container plugin-page-bar (width < 600px) {
+  .group .primary { width: 32px; padding-inline: 0; }
+  .label { display: none; }
+}

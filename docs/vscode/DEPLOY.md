@@ -38,17 +38,16 @@ The internal product points at a private OpenAI-compatible endpoint. The DeepSee
 | `dsh.providerMode` | `openai-compatible` |
 | `dsh.providerRoute` | `company` |
 | `dsh.llmBaseUrl` | `http://llm.lan:8000/v1` |
-| `dsh.llmModel` | the model id that endpoint serves |
+| `dsh.llmModel` | the default model id; the endpoint's full listing is discovered alongside it |
 | `dsh.llmApiKeyEnv` | `DSH_LLM_API_KEY` |
 
 Store the key with `DSH: Set Private Endpoint API Key`. It stays in VS Code
 `SecretStorage` and reaches the application only as the environment variable
 named by `dsh.llmApiKeyEnv`.
 
-The extension writes `provider.patch.yml` into its storage directory: one
-`llm-pi-ai` route speaking `openai-completions` plus a patched
-`agent-default-model`. That is the same patch a profile edit would carry, so a
-later manual change to the profile keeps working.
+For the company endpoint bundled in the VSIX, users enter their key through **DSH: Set Private Endpoint API Key**. On launch the extension discovers the available model IDs via `/models`. The company profile uses the preferred model when it is listed, or the first discovered model otherwise. A successful listing is cached for 15 minutes for the same endpoint and credential. Users can select models and edit individual context or output values in Models. An empty context field inherits the company setting `dsh.llmContextWindow`. On endpoint changes the extension refreshes the company route and retains other configured providers.
+
+The route is mounted in Models from the first launch, and it becomes the agent default only once it has a model and a resolved endpoint key. Without that key the profile keeps whatever provider the user configured — the official DeepSeek route in the same build — instead of failing every turn on the company route. The Models page marks the row's missing credential, and a model chosen there is stored as the profile's default.
 
 ## Plugins from the private network
 
@@ -114,9 +113,9 @@ so a shared home cannot mix storage schemas from different releases.
 
 The extension loads its shipped Skill library from `profile/skills` inside the VSIX. It includes `/skill-creator` and a model-invocable MCP setup Skill. Keep team Skills in the repository's `.agents/skills`, and use `~/.agents/skills` for personal Skills shared with another compatible agent. Keep MCP executables in their own provisioned directory and reference that path from the DSH profile. Supply database credentials with the approved environment or credential mechanism for the MCP server. The VS Code SecretStorage integration above covers model keys.
 
-In **Plugins → MCP**, select **Import MCP configuration** to review JSON with a `mcpServers` or `servers` object. Use the adjacent arrow to set up a local command or Streamable HTTP endpoint manually. New or edited connections are saved disabled. Enable the desired connection and use **Restart DSH** when prompted. Open the connection to refresh its tool list. An environment reference such as `${env:ORACLE_TRAINING_PASSWORD}` reads the named variable from the extension host's startup environment. Setting that variable in an already open terminal does not update the extension host. Hand-authored Cordis connections appear separately and retain their own configuration.
+In **Plugins → MCP**, the main **Import JSON** button opens a review. Select, drop, or paste a JSON document with a mcpServers or servers object. The adjacent menu offers **Select a local EXE**, a local STDIO command, and Streamable HTTP. The executable must already exist where the Host runs. The preview shows the names and connection types before saving. New and imported entries are saved disabled through DSH Settings. Use **Test connection** on a server detail to see the tool names and descriptions supplied by the server. Plugin-registered connections stay with the owning plugin. The page uses the official manager and does not migrate legacy mcp-servers.json files automatically.
 
-Use **Plugins → Skills** to browse the selected Workspace's Skills, personal Skills, and built-in Skills. **New skill** opens a separate conversation with `/skill-creator` in its draft and leaves existing drafts intact.
+Use **Plugins → Skills** to browse Global skills or skills in the current VS Code project. An empty VS Code window offers Global only. **New skill** opens a separate conversation with `/skill-creator` in its unsent draft. Open a skill to read its Markdown, open or reveal its file, or use it in a fresh conversation.
 
 ## Shared host across windows
 
@@ -155,3 +154,15 @@ pair together.
 | `another window is starting DSH` / host stays unreachable | The first window holds the spawn lock while the host boots. If it does not appear, reload that window and retry; see `<globalStorage>/runtime/host.log`. |
 | A window reports the host refused it | The storage token or the wire protocol changed (extension or host updated separately). Reload the window; the next attach reads the current token. |
 | Two windows show different plugin or model settings | The host runs the deployment settings of the window that started it. A warning names this; run `DSH: Restart Host` to apply this window's settings. |
+
+## Company model output budget
+
+The extension discovers capacities from the API address configured in VS Code. An ID-only listing still works. With `dsh.llmContextWindow: 0`, the context fallback is 262,144 tokens for the bundled company endpoint and 1,048,576 for other compatible endpoints. The bundled company endpoint requests up to 16,384 output tokens at its fallback context when the listing supplies no output limit. Save a per-model override in DSH Models if the endpoint uses a different limit.
+
+On startup in automatic mode, an existing company route that still carries the old 128,000-token route default migrates matching saved model values on discovered models. A saved model context takes precedence in that calculation. A customized model cap that exactly matched the former route default is indistinguishable from an inherited value. Restore that model's cap in DSH Models after the first startup if it was intentional. Other saved model caps continue to apply.
+
+## VB6 and C# legacy encodings
+
+The packaged VS Code runtime enables the encoded-source tools by default in Standard, PTC, and Cordis. The baseline is below saved profile settings, so operators can keep their preset overrides. A profile with the optional encoded-source bundle selected uses that bundle's preset layer. A separately configured runtime without either delivery uses the native tools and records its choice in the startup log.
+
+Regenerate the VS Code baseline when upstream preset rows change with `node apps/vscode/deploy/encoded-source/prepare-presets-patch.mjs packages/bundle/web-app apps/vscode/profile/encoded-source.patch.yml standard ptc cordis`.

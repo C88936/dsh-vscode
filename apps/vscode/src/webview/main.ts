@@ -62,6 +62,8 @@ interface BootPayload {
   readonly injections: InjectionRow[]
   readonly assets: Readonly<Record<string, string>>
   readonly nonce: string
+  readonly projectPath: string | null
+  readonly launchWorkspacePath?: string
   readonly shell: string
   /** Limits this page enforces; absent means the defaults. */
   readonly limits?: unknown
@@ -171,6 +173,7 @@ function settlePageRequests(reason: string, deliberate = false): void {
 function requestHostOpen(
   frame:
     | { type: 'open-resource'; request: HostOpenRequest }
+    | { type: 'reveal-skill-file'; path: string }
     | { type: 'open-external'; url: string }
     | { type: 'open-diff'; request: { title: string; before: string; after: string } },
 ): Promise<void> {
@@ -240,12 +243,12 @@ function requestSetProviderModel(model: string): Promise<void> {
 }
 
 /**
- * Ask the extension host to open its archive-or-folder chooser for a prepared plugin bundle.
- * @param kind - one archive file, or one package directory.
+ * Ask the extension host to pick a local bundle path or MCP executable.
+ * @param kind - archive, package directory, or MCP executable.
  * @returns the selected local absolute path, or why no path was returned.
  * @throws TransportClosedError when the Host transport already ended.
  */
-async function requestLocalBundlePath(kind: 'file' | 'folder'): Promise<PickAnswer> {
+async function requestLocalPath(kind: 'file' | 'folder' | 'mcp-exe'): Promise<PickAnswer> {
   ensureHostOpen()
   const id = nextId++
   const answer = new Promise<PickAnswer>((resolve) => { pickRequests.set(id, resolve) })
@@ -1069,12 +1072,15 @@ export class WebviewTransport {
 }
 
 /** Install the transport globals the DSH client reads, over the live transport instance. */
-function installTransport(): void {
+function installTransport(projectPath: string | null, launchWorkspacePath: string | undefined): void {
   const live = transport
   if (live === undefined) throw new Error('dsh webview: the transport is not installed')
   globals.__DSH_TRANSPORT__ = {
     ownsHost: true,
     managesExtensions: true,
+    projectPath,
+    launchWorkspacePath,
+    pickMcpExecutable: () => requestLocalPath('mcp-exe'),
     // Version of the running release, so pages report the DSH they talk to
     // rather than a version frozen at client build time.
     version: process.env.DSH_EXTENSION_VERSION,
@@ -1088,11 +1094,12 @@ function installTransport(): void {
     loadBundle: (url: string) => live.loadBundle(url),
     resolveAsset: (reference: string) => resolveAsset(reference),
     openResource: (request: HostOpenRequest) => requestHostOpen({ type: 'open-resource', request }),
+    revealSkillFile: (path: string) => requestHostOpen({ type: 'reveal-skill-file', path }),
     openExternal: (url: string) => requestHostOpen({ type: 'open-external', url }),
     openDiff: (request: { title: string; before: string; after: string }) => requestHostOpen({ type: 'open-diff', request }),
     restartHost: () => requestHostRestart(),
     setProviderModel: (model: string) => requestSetProviderModel(model),
-    pickLocalBundlePath: (kind: 'file' | 'folder') => requestLocalBundlePath(kind),
+    pickLocalBundlePath: (kind: 'file' | 'folder') => requestLocalPath(kind),
     readInstallReceipt: () => {
       const state = api.getState()
       return typeof state === 'object' && state !== null && 'installReceipt' in state ? state.installReceipt : undefined
@@ -1441,7 +1448,7 @@ function start(): void {
     handleHostFrame(event.data as HostFrame)
   })
   installConsoleForwarding()
-  installTransport()
+  installTransport(payload.projectPath ?? null, payload.launchWorkspacePath)
   installDetailImages()
 
   // A page that goes away owns no further Host work: settle every request it

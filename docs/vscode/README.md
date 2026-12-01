@@ -8,6 +8,9 @@ implementation backlog.
 
 | Document | Purpose |
 | --- | --- |
+| [FORK_DIVERGENCE.md](FORK_DIVERGENCE.md) | What this fork changes against upstream DSH: version anchors, diff inventory, VSIX versus `dsh.exe` runtime composition, and the upstream-merge playbook |
+| [USER_GUIDE.md](USER_GUIDE.md) | DSH introduction plus what the company build includes: packaging and runtime, model route, encoding reader, compaction values, plugins (memory, shell guard), UI, native diff, updates, commands and settings |
+| [WHAT_WE_DID.md](WHAT_WE_DID.md) | User-facing list of what this fork improves on upstream DSH, the deployment prerequisites, verification status and known limitations |
 | [Implementation handoff](IMPLEMENTATION_HANDOFF_2026_11_19.md) | Intranet updates, selective upstream fixes, and the encoded source tools bundle |
 | [INTRANET_UPDATE.md](INTRANET_UPDATE.md) | Intranet update feed, publish order, trust model, first rollout, rollback and the two-VSIX acceptance checklist |
 | [ENCODED_SOURCE.md](ENCODED_SOURCE.md) | Optional offline bundle: encoding-aware `read`/`grep` for a mixed VB6/C# workspace, install and acceptance walkthrough |
@@ -61,6 +64,20 @@ implementation backlog.
 - The DSH source tree is the implementation base.
 - MesCode remains a reference for VS Code integration and prior product
   decisions only. It is not a runtime dependency.
+
+## Editing boundary
+
+The fork ships upstream DSH as its base, so product work stays out of `packages/`:
+
+| Path | Owner | Product changes |
+| --- | --- | --- |
+| `apps/vscode/**` | this fork | allowed: the carrier, host, webview shell, and its tests |
+| `apps/vscode/profile/**`, `apps/vscode/deploy/**` | this fork | allowed: deployment overlays, presets, and packaging inputs |
+| `docs/vscode/**` | this fork | allowed |
+| `packages/**` | upstream DSH | do not edit for product work; an upstream fix is a backport recorded in [FORK_DIVERGENCE.md](FORK_DIVERGENCE.md) |
+| `vendor/**`, `scripts/**` | upstream | do not edit for product work |
+
+Before handing off, run `git status --short packages/` and confirm this change added nothing there; a new path under `packages/` is a divergence that needs its own record, not a drive-by fix. Presentation gaps caused by the VS Code Webview belong to the carrier — the shell's injected stylesheet or the host bridge — not to a DSH component's stylesheet.
 
 ## First instruction to an implementer
 

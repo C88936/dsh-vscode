@@ -96,7 +96,7 @@ Chat 在 `MarkdownDelegateProvider.getTriggerProps` 接入处适配 Markdown 目
 
 明确选择会立即更新所有使用方；Host 接受的设置会校正实时值，因此写入被拒绝或尚未应答时保持所选模式，直到 Host 应答。
 
-窄屏浏览器设置中，偏好标签与控件的间距缩小；Windows 和 macOS 桌面窗口保留标准间距。
+窄屏浏览器设置中，偏好标签与控件的间距缩小；Windows 和 macOS 桌面窗口保留标准间距。Codex 样式将助手 Markdown 的段距和回复块间距设为 14px，并在 Markdown 根元素上设置文字渲染提示。
 
 偏好菜单在发布新选择之前，先将焦点还给触发按钮，且不引起滚动。
 

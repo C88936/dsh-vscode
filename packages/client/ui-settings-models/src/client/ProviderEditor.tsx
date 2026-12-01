@@ -437,14 +437,13 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     const ownsIdentity = family === 'pi-ai' && props.declared === true
     const customModels = schema.getPath(draft, ['models'])
     const modelsOverridden = schema.hasPath(draft, ['models'])
-    // A deployment-owned list is the one the launch overlay composes: a
-    // stale profile override is what the overlay replaces, so showing it
-    // read-only would misname the owner.
-    const models = modelDrafts(
-      (deploymentOwned || !modelsOverridden) ? inheritedModels() : customModels,
-    )
+    // The baseline a deployment generates sits below the profile, so a route it
+    // provisions is an ordinary inherited value: an edit replaces the list in
+    // the profile and never becomes a refused override.
+    const models = modelDrafts(modelsOverridden ? customModels : inheritedModels())
     const defaultContextWindow = schema.getPath(fallback, ['defaultContextWindow'])
     const defaultMaxTokens = schema.getPath(fallback, ['maxTokens'])
+    const routeMaxTokens = schema.getPath(fallback, ['defaultMaxTokens'])
     const defaultInput = schema.getPath(fallback, ['defaultInput'])
     const baseURL = stringAt(fallback, 'baseURL') ?? props.defaultBaseURL
     const endpointEnv = props.baseURLEnv ?? []
@@ -498,7 +497,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     /** What both family editors take: the rows, whose layer owns them, and the two writes. */
     const catalogProps = {
       models,
-      overridden: deploymentOwned ? false : modelsOverridden,
+      overridden: modelsOverridden,
       t,
       disabled,
       onChange: (next: Record<string, unknown>[]) => {
@@ -669,7 +668,10 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
               : (
                 <ModelListEditor
                   {...catalogProps}
-                  deploymentOwned={deploymentOwned}
+                  capacityHints={{
+                    ...typeof defaultContextWindow === 'number' ? { contextWindow: String(defaultContextWindow) } : {},
+                    ...typeof routeMaxTokens === 'number' ? { maxTokens: String(routeMaxTokens) } : {},
+                  }}
                   catalogProvider={props.declared === true ? undefined : props.provider}
                   reasoningLevels={reasoning.levels}
                   reasoningLevelsOnly={reasoning.levelsOnly}

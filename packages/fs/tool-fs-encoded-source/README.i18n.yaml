@@ -56,6 +56,15 @@
 /deepseek-ai-dsh-tool-fs-encoded-source/model-experience/system-prompt/what-the-model-sees:
   en: a090288d28c48331
   zh: 000fdc351fbf0108
+/deepseek-ai-dsh-tool-fs-encoded-source/model-experience/system-prompt/what-the-model-sees/read-guidance:
+  en: f8961df3f3a6a671
+  zh: 996cf00fc8f33482
+/deepseek-ai-dsh-tool-fs-encoded-source/model-experience/system-prompt/what-the-model-sees/grep-guidance:
+  en: 7ed8e5efe4deb2de
+  zh: 71003e080c6e07fb
+/deepseek-ai-dsh-tool-fs-encoded-source/model-experience/system-prompt/what-the-model-sees/glob-guidance:
+  en: c8f798f1bf500fe7
+  zh: d7e541bc85523bd1
 /deepseek-ai-dsh-tool-fs-encoded-source/model-experience/system-prompt/token-effect:
   en: 89b8dc0e23fe1f67
   zh: e03e054664e7efa2
@@ -66,8 +75,8 @@
   en: 3039bc5e7a796b21
   zh: f514cbe79ea2f33e
 /deepseek-ai-dsh-tool-fs-encoded-source/model-experience/tool-schemas/what-the-model-sees:
-  en: d1c61bebaaf83d35
-  zh: e5b33fd858a8a342
+  en: 09ffcb2fa3ffca26
+  zh: 8d82862268dd0696
 /deepseek-ai-dsh-tool-fs-encoded-source/model-experience/tool-schemas/token-effect:
   en: 89543bbd8ad2fca3
   zh: 3c78c75499248eb4

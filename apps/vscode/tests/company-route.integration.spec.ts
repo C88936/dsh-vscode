@@ -4,7 +4,7 @@
  * that value, and a restart then reaches the endpoint with the selected model.
  */
 import { createServer } from 'node:http'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -37,9 +37,10 @@ vi.mock('vscode', () => ({
 }))
 
 import { bootDsh } from '../src/host/boot.ts'
+import { resolveCompanyModels } from '../src/host/company-models.ts'
 import { writeEffectiveSetting } from '../src/host/configuration.ts'
 import { writeModelGate } from '../src/host/model-gate.ts'
-import { providerPatch } from '../src/host/provider.ts'
+import { providerBasePatch, providerPatch } from '../src/host/provider.ts'
 import { UNCONFIGURED_MODEL_ID } from '../src/host/settings.ts'
 
 interface AgentHandleLike {
@@ -49,6 +50,15 @@ interface AgentHandleLike {
 
 interface AgentsLike {
   create(options: { sessionId: string; agentOptions: { provider: string; model: string } }): Promise<AgentHandleLike>
+}
+
+/** The settings service as the Models page drives it: one ordered path-op write. */
+interface SettingsLike {
+  mutate(
+    ns: string,
+    ops: ({ op: 'set'; path: string[]; value: unknown } | { op: 'unset'; path: string[] })[],
+  ): Promise<void>
+  describe(): { ns: string; value: unknown; base: unknown; user: unknown }[]
 }
 
 /** One mock company gateway: model discovery plus one streamed completion. */
@@ -72,7 +82,7 @@ async function gateway(): Promise<Gateway> {
     requests.push(`${request.method ?? ''} ${request.url ?? ''}`)
     if (request.method === 'GET' && request.url === '/v1/models') {
       response.writeHead(200, { 'content-type': 'application/json' })
-      response.end(JSON.stringify({ data: [{ id: 'listed-model' }] }))
+      response.end(JSON.stringify({ data: [{ id: 'listed-model', context_window: 262_144, max_output_tokens: 32_768 }] }))
       return
     }
     if (request.method !== 'POST' || request.url !== '/v1/chat/completions') {
@@ -122,20 +132,24 @@ afterEach(async () => {
 const extensionPath = join(import.meta.dirname, '..')
 
 /**
- * Boot the composition with one generated provider overlay.
+ * Boot the composition with one generated provider baseline and its top overlay.
  * @param storageDir - isolated storage for the launch.
- * @param patch - provider overlay text.
+ * @param base - deployment baseline overlay text.
+ * @param top - top overlay text.
  * @returns the live application.
  */
-async function boot(storageDir: string, patch: string): Promise<Awaited<ReturnType<typeof bootDsh>>> {
+async function boot(storageDir: string, base: string, top: string): Promise<Awaited<ReturnType<typeof bootDsh>>> {
+  const basePath = join(storageDir, 'provider-base.patch.yml')
+  writeFileSync(basePath, base)
   const patchPath = join(storageDir, 'provider.patch.yml')
-  writeFileSync(patchPath, patch)
+  writeFileSync(patchPath, top)
   process.env.DSH_HOME = join(storageDir, 'home')
   process.env.DSH_LLM_API_KEY = 'company-test-key'
   const app = await bootDsh({
     extensionPath,
     storageDir,
     overlayPath: join(extensionPath, 'profile', 'vscode.patch.yml'),
+    baseOverlayPaths: [basePath],
     extraOverlays: [patchPath],
     log: () => {},
   })
@@ -149,13 +163,18 @@ describe('company route integration', () => {
     try {
       const storageDir = mkdtempSync(join(tmpdir(), 'dsh-company-route-'))
       roots.push(storageDir)
-      const first = await boot(storageDir, providerPatch({
-        mode: 'openai-compatible',
+      const unconfigured = {
+        mode: 'openai-compatible' as const,
         route: 'company',
         baseUrl: mock.baseUrl,
         model: '',
         apiKeyEnv: 'DSH_LLM_API_KEY',
-      }, { module: pathToFileURL(writeModelGate(storageDir)).href, model: UNCONFIGURED_MODEL_ID }) ?? '')
+      }
+      const first = await boot(
+        storageDir,
+        providerBasePatch(unconfigured, [], false) ?? '',
+        providerPatch(unconfigured, { module: pathToFileURL(writeModelGate(storageDir)).href, model: UNCONFIGURED_MODEL_ID }) ?? '',
+      )
 
       // Discovery asks the mock gateway and returns its candidates; nothing is auto-selected.
       const llm = first.ctx.get('llm') as {
@@ -176,14 +195,28 @@ describe('company route integration', () => {
       await first.ctx.fiber.dispose()
       disposers.length = 0
 
-      // The regenerated overlay names that value, and the restarted composition reaches the endpoint with it.
-      const second = await boot(storageDir, providerPatch({
-        mode: 'openai-compatible',
+      // The regenerated baseline names that value, and the restarted composition reaches the endpoint with it.
+      const configured = {
+        mode: 'openai-compatible' as const,
         route: 'company',
         baseUrl: mock.baseUrl,
         model: String(native.values.llmModel),
         apiKeyEnv: 'DSH_LLM_API_KEY',
-      }) ?? '')
+      }
+      const discovered = await resolveCompanyModels({
+        settings: configured, apiKey: 'company-test-key', cachePath: join(storageDir, 'models.json'), log: () => {},
+      })
+      const second = await boot(
+        storageDir,
+        providerBasePatch(configured, discovered.models, true, discovered.catalog) ?? '',
+        providerPatch(configured) ?? '',
+      )
+      const modelInfo = second.ctx.get('llm') as {
+        resolveModelInfo(provider: string, model: string): Promise<object>
+      } | undefined
+      expect(await modelInfo?.resolveModelInfo('company', 'listed-model')).toMatchObject({
+        context: { contextWindow: 262_144 }, defaultMaxTokens: 32_768,
+      })
       const agents = second.ctx.get('agents') as AgentsLike | undefined
       if (agents === undefined) throw new Error('agents service is missing')
       const seen: string[] = []
@@ -203,6 +236,39 @@ describe('company route integration', () => {
       expect(seen).toContain('assistant/message')
       expect(mock.completions.at(-1)?.model).toBe('listed-model')
       await handle.dispose()
+
+      // The Models page saves through the settings service, which applies the
+      // path ops to the effective route and then writes the complete config into
+      // the profile. The baseline sits below the profile, so the write is
+      // accepted instead of being refused as overridden.
+      const settings = second.ctx.get('settings') as SettingsLike | undefined
+      if (settings === undefined) throw new Error('settings service is missing')
+      // The Models page reads the inherited layer: the deployment baseline's
+      // models must be visible there even though the profile has no row yet.
+      expect(settings.describe().find(row => row.ns === 'llm-pi-ai')?.base)
+        .toMatchObject({ providers: { company: { models: [{ id: 'listed-model' }] } } })
+      await settings.mutate('llm-pi-ai', [{
+        op: 'set',
+        path: ['providers', 'company', 'models'],
+        value: [{ id: 'listed-model' }, { id: 'manual-model', contextWindow: 1_048_576 }],
+      }])
+      const saved = readFileSync(join(storageDir, 'profile', 'cordis.patch.yml'), 'utf8')
+      expect(saved).toContain('manual-model')
+      expect(saved).toContain('1048576')
+      // The saved route stays complete: a model-list edit must not drop the
+      // endpoint, protocol, or credential reference the deployment supplies.
+      expect(saved).toContain('baseURL: http://127.0.0.1')
+      expect(saved).toContain('api: openai-completions')
+      expect(saved).toContain('apiKeyEnv: DSH_LLM_API_KEY')
+      // Resetting the list restores the deployment baseline's models, because
+      // the baseline is inherited configuration: the profile row becomes equal
+      // to it and is dropped, leaving the baseline's list in effect.
+      await settings.mutate('llm-pi-ai', [{ op: 'unset', path: ['providers', 'company', 'models'] }])
+      const reset = readFileSync(join(storageDir, 'profile', 'cordis.patch.yml'), 'utf8')
+      expect(reset).not.toContain('manual-model')
+      expect(reset).not.toContain('llm-pi-ai')
+      expect(settings.describe().find(row => row.ns === 'llm-pi-ai')?.value)
+        .toMatchObject({ providers: { company: { models: [{ id: 'listed-model' }] } } })
     } finally {
       await mock.close()
     }

@@ -1,9 +1,10 @@
-﻿/**
+/**
  * Deployment model configuration for the status bar and the pre-prompt notice:
  * the launch mapping, the text shown per window, and the host query frames.
  */
 import { describe, expect, it } from 'vitest'
 import { launchModelConfig } from '../src/host/settings.ts'
+import { liveModelConfig } from '../src/shared/model-config.ts'
 import { modelStatusText } from '../src/shared/model-status.ts'
 import { isHostConfigAnswer, isHostConfigRequest } from '../src/shared/host-protocol.ts'
 
@@ -25,6 +26,26 @@ describe('launchModelConfig', () => {
 
   it('reports the official route as configured without naming a model', () => {
     expect(launchModelConfig({ ...company(''), mode: 'deepseek' })).toEqual({ provider: 'deepseek-official', model: '', configured: true })
+  })
+})
+
+describe('liveModelConfig', () => {
+  it('reports the model the running application selects', () => {
+    // A profile can point the default at the official route while the
+    // deployment settings still name the company route; the status bar must
+    // show what runs.
+    const ctx = {
+      get: (name: string) => name === 'agentDefaultModel'
+        ? { currentSelection: () => ({ provider: 'deepseek-official', model: 'deepseek-v4.1-flash' }) }
+        : undefined,
+    }
+    expect(liveModelConfig(ctx)).toEqual({ provider: 'deepseek-official', model: 'deepseek-v4.1-flash', configured: true })
+  })
+
+  it('answers nothing before the service exists or while it selects no model', () => {
+    expect(liveModelConfig({ get: () => undefined })).toBeUndefined()
+    expect(liveModelConfig({ get: () => ({ currentSelection: () => ({ provider: 'company', model: '' }) }) })).toBeUndefined()
+    expect(liveModelConfig({ get: () => ({ currentSelection: () => ({ provider: '', model: 'm' }) }) })).toBeUndefined()
   })
 })
 

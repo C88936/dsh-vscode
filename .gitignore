@@ -54,6 +54,7 @@ native/system/test/bin/
 apps/vscode/runtime/
 apps/vscode/.runtime-staging-*/
 apps/vscode/.vsix-staging/
+apps/vscode/.vsix-staging-*/
 apps/vscode/.dev-storage/
 apps/vscode/.test-storage/
 apps/vscode/.vsix-test/
