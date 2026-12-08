@@ -1,0 +1,15 @@
+# Layer applied when this bundle is installed into a profile.
+- insert:
+    - id: shell-guard
+      name: '@deepseek-ai/dsh-shell-guard'
+      config:
+        # Bases for relative targets. The tool call's own `workdir` wins when it supplies one.
+        workspaceRoot: !!js process.cwd()
+        additionalRoots: []
+        allowCommands: []
+        # Network shares are never deleted, even when listed under additionalRoots.
+        # `read-only` also refuses writes and edits on the share.
+        protectNetworkPaths: true
+        networkPathMode: no-delete
+        # Mapped drives whose letters point at a share, e.g. [Z, Y].
+        protectedDriveLetters: []

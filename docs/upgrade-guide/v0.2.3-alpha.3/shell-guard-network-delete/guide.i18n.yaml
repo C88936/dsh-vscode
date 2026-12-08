@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.3-alpha.3/shell-guard-network-delete/guide.md
+/:
+  en: 670e282960b0f9a0
+  zh: 4b96d8b08fdbc7ec
+/shell-guard-command-exceptions-for-network-deletion:
+  en: f9a88615a339cb79
+  zh: 860bf95fd855ea04
+/shell-guard-command-exceptions-for-network-deletion/change:
+  en: cdb09baad08527ca
+  zh: c5860d473ee1182a
+/shell-guard-command-exceptions-for-network-deletion/migration:
+  en: a6f129077223841e
+  zh: 22865ee26aff91b3

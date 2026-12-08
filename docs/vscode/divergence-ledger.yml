@@ -1,0 +1,262 @@
+# 上游改动台账：每条 packages/** 差异登记类别、原因与出口
+# 类别见 docs/vscode/DIVERGENCE_POLICY.md：L 本地化 / V 载体 / G 通用 / A 残留 / R 恢复 / B 构建
+# exit: upstream-pr（提上游后删除） | keep（长期保留） | migrate-apps（迁到 apps/vscode） | delete（删除） | refactor（收敛写法）
+
+- id: plugin-manager-offline-bundle
+  category: L
+  paths:
+    - packages/boot/plugin-manager/src/local-bundle.ts
+    - packages/boot/plugin-manager/src/index.ts
+    - packages/boot/plugin-manager/src/types.ts
+    - packages/boot/plugin-manager/src/operations.ts
+    - packages/boot/plugin-manager/src/tools.ts
+    - packages/boot/plugin-manager/src/bundle-detail.ts
+  reason: 内网无 npm 源，离线 prepared bundle 安装
+  exit: upstream-pr
+
+- id: plugin-market-empty-cdn
+  category: L
+  paths: [packages/boot/plugin-market/src/index.ts]
+  reason: 内网关闭公共 npm 文件读取
+  exit: upstream-pr
+
+- id: config-editor-base-patches
+  category: L
+  paths: [packages/boot/config-editor/src/index.ts]
+  reason: 重置配置时回到部署基线而非上游默认
+  exit: upstream-pr
+
+- id: company-model-route-ui
+  category: L
+  paths: [packages/client/ui-settings-models/src/**]
+  reason: 公司网关只给模型 id，需要只读展示与每模型容量
+  exit: migrate-apps
+
+- id: encoded-source-reader
+  category: L
+  paths: [packages/fs/tool-fs-encoded-source/**]
+  reason: GB18030 的 VB6/C# 源码读取
+  exit: keep
+
+- id: shell-guard
+  category: L
+  paths: [packages/guard/shell-guard/**]
+  reason: 网络共享与工作区外的批量删除保护
+  exit: keep
+
+- id: carrier-transport-hooks
+  category: V
+  paths: [packages/client/connection/src/client/index.ts]
+  reason: 无 HTTP 载体需要原生打开外链/资源/diff
+  exit: upstream-pr
+
+- id: carrier-package-assets
+  category: V
+  paths: [packages/client/modules/src/index.ts]
+  reason: webview 载体自己物化插件资源
+  exit: upstream-pr
+
+- id: carrier-menu-measurement
+  category: V
+  paths:
+    - packages/client/ui-primitives/src/client/Menu.tsx
+    - packages/client/ui-primitives/src/client/Menu.module.css
+    - packages/client/ui-primitives/src/client/measure-menu-position.ts
+  reason: webview 没有 CSS anchor 定位，需要测量
+  exit: upstream-pr
+
+- id: carrier-native-open
+  category: V
+  paths:
+    - packages/client/ui-deliverables/src/**
+    - packages/client/ui-sidebar-right/src/client/index.ts
+    - packages/client/ui-chat/src/client/apply.ts
+    - packages/client/ui-settings-general/src/client/CurrentVersionRow.tsx
+  reason: 原生 diff、原生打开、外链与版本行交给载体
+  exit: keep
+
+- id: moved-path-edits
+  category: R
+  paths:
+    - packages/client/ui-primitives/src/client/InlineEditor.module.css
+    - packages/client/ui-primitives/src/client/index.ts
+    - packages/client/ui-primitives/src/client/markdown/**
+  reason: alpha.3 把 src/* 移到 src/client/*；自研改动已随迁移落在新路径
+  exit: keep
+
+- id: cordis-service-hint
+  category: G
+  paths: [packages/extensions/cordis-host-runner/src/inspect-providers.ts]
+  reason: 未知 Service 名时回列可用 key；上游把 providers.ts 移到这里，提示随迁移保留
+  exit: upstream-pr
+
+- id: test-support-theme-snapshot
+  category: V
+  paths: [packages/test-support/client-runtime/src/theme.ts]
+  reason: ThemeSnapshot 增加 appearancePreset 后，测试夹具补默认值
+  exit: keep
+
+- id: carrier-managed-tabs
+  category: V
+  paths:
+    - packages/client/ui-agent-preset/**
+    - packages/client/ui-primitives/src/client/SplitAddButton.tsx
+    - packages/client/ui-primitives/src/client/SplitAddButton.module.css
+  reason: 受管 Skills/MCP 页签只在载体下注册
+  exit: migrate-apps
+
+- id: carrier-markdown-media
+  category: V
+  paths: [packages/client/ui-primitives/src/client/markdown/render.tsx]
+  reason: 载体同源的媒体路由
+  exit: upstream-pr
+
+- id: global-ui-defaults
+  category: V
+  paths:
+    - packages/client/ui-layout/src/client/columns.ts
+    - packages/client/ui-layout/src/client/stores.ts
+    - packages/client/ui-layout/src/client/AppFrame.module.css
+    - packages/client/ui-layout/src/client/theme-presenter.ts
+    - packages/client/ui-conversation/src/**
+    - packages/client/ui-sidebar/src/client/**
+    - packages/client/ui-workspace/src/client/rows/Rows.module.css
+    - packages/client/ui-session-panel/src/client/ProjectRow.module.css
+    - packages/client/ui-theme/**
+  reason: VS Code 适配需要的宽度与外观默认值，按产品要求保留；合并时重放（页面 padding 已移回载体）
+  exit: keep
+
+- id: app-boot-recompose-fallback
+  category: G
+  paths:
+    - packages/boot/app-boot/src/index.ts
+    - packages/boot/app-boot/src/profile-context.ts
+  reason: 共享宿主用另一个 Context 触发重合成
+  exit: upstream-pr
+
+- id: workspace-changes-full-diff
+  category: G
+  paths: [packages/deliverables/workspace-changes/src/**]
+  reason: 原生 diff 需要整文件两侧文本
+  exit: upstream-pr
+
+- id: mcp-tool-descriptions
+  category: G
+  paths: [packages/mcp/mcp-client/src/**]
+  reason: 设置页需要工具描述
+  exit: upstream-pr
+
+- id: windows-subprocess-diagnostics
+  category: G
+  paths:
+    - packages/subprocess/subprocess-local/src/**
+    - packages/sandbox/sandbox-local/src/index.ts
+    - packages/shell/pwsh-sandbox/src/index.ts
+  reason: Windows 子进程失败缺少 stderr
+  exit: upstream-pr
+
+- id: liveshare-endpoint-classification
+  category: G
+  paths: [packages/experimental/liveshare/src/endpoint-classification.ts]
+  reason: 新 owner-only 接口
+  exit: upstream-pr
+
+- id: ui-plugin-manager-local-bundle
+  category: L
+  paths:
+    - packages/client/ui-plugin-manager/src/client/local-bundle-path.ts
+    - packages/client/ui-plugin-manager/src/client/index.ts
+    - packages/client/ui-plugin-manager/src/client/locales.ts
+    - packages/client/ui-plugin-manager/src/client/PluginManagerPage.module.css
+    - packages/client/ui-plugin-manager/src/client/PluginManagerPage.tsx
+  reason: VS Code 通过原生选择器选取本地插件文件夹或压缩包，并沿用上游安装确认流程
+  exit: keep
+
+- id: plugins-settings-link-removed
+  category: R
+  paths: [packages/client/ui-plugin-manager/src/client/PluginsSettingsLink.tsx]
+  reason: 恢复的「内置插件」section 占用了 settings.section 的 plugins id，这个入口会重复注册
+  exit: delete
+
+- id: workspace-fresh-draft
+  category: G
+  paths: [packages/client/ui-workspace/src/client/navigation.ts]
+  reason: 从 Skill 卡片开新会话
+  exit: upstream-pr
+
+- id: restored-settings-packages
+  category: R
+  paths:
+    - packages/client/ui-settings-plugins/**
+    - packages/client/ui-settings-plugin-inventory/**
+    - packages/client/ui-settings/src/client/contract/slots.ts
+    - packages/bundle/web-app/cordis.patch.yml
+    - packages/extensions/cordis-client-runner/src/client/slot-catalog.ts
+  reason: 上游 81aef2ec2d 已删除并改到插件页；本仓库保留「内置插件」页，路径是分叉新增，不与上游冲突
+  exit: keep
+
+- id: codex-markdown-surface
+  category: V
+  paths:
+    - packages/client/ui-chat/src/client/chat/AssistantMarkdown.tsx
+    - packages/client/ui-chat/src/client/chat/AssistantMarkdown.module.css
+  reason: Codex 外观下的助手正文墨色，按 body 属性生效
+  exit: migrate-apps
+
+
+- id: copied-read-grep
+  category: R
+  paths:
+    - packages/fs/tool-fs-encoded-source/src/read.ts
+    - packages/fs/tool-fs-encoded-source/src/read-render.ts
+    - packages/fs/tool-fs-encoded-source/src/grep.ts
+  reason: 复制了上游 read/grep 的实现；上游没有 decoder seam，薄封装要先上游化接口，暂按 fork 自有包维护
+  exit: keep
+
+
+
+- id: transport-inline-casts
+  category: A
+  paths:
+    - packages/client/ui-chat/src/client/apply.ts
+    - packages/client/ui-deliverables/src/client/index.ts
+    - packages/client/ui-plugin-manager/src/client/local-bundle-path.ts
+    - packages/client/ui-settings-general/src/client/CurrentVersionRow.tsx
+    - packages/client/ui-settings-models/src/client/provider-model.ts
+    - packages/client/ui-sidebar-right/src/client/native-open.ts
+    - packages/client/ui-agent-preset/src/client/index.ts
+  reason: 载体钩子是跨 realm 边界，各消费者只声明自己用的钩子并校验回值；不合并成受信任的全局类型
+  exit: keep
+
+- id: build-config
+  category: B
+  paths:
+    - tsconfig.base.json
+    - tsconfig.client.json
+    - tsconfig.host.json
+    - pnpm-workspace.yaml
+    - .gitignore
+    - scripts/gen-tool-catalog.ts
+    - packages/extensions/cordis-host-runner/src/api-catalog.ts
+    - packages/extensions/cordis-client-runner/src/client/api-catalog.ts
+  reason: 自研包所需的构建配置及根据实际服务生成的目录
+  exit: keep
+
+- id: fork-theme-follows-workbench
+  category: G
+  paths: [packages/client/ui-theme/src/client/index.ts]
+  reason: 深色窗口里 DSH 用浅色主题；system 偏好在上游 buildSnapshot 内解析，插件只能覆盖 token，需上游提供工作台主题钩子
+  exit: upstream-pr
+
+
+- id: post-test-plugin-manager-diagnostic
+  category: G
+  paths: [packages/boot/plugin-manager/src/diagnostic.ts]
+  reason: 测试后发现问题顺手修；诊断输出属于通用改进
+  exit: upstream-pr
+
+- id: post-test-plugin-page-presentation
+  category: G
+  paths: [packages/client/ui-plugin-manager/src/client/PluginManagerPage.tsx, packages/client/ui-plugin-manager/src/client/presentation.ts]
+  reason: 测试后发现问题顺手修；插件页呈现属于通用改进
+  exit: upstream-pr

@@ -1,0 +1,25 @@
+{
+  "mcpServers": {
+    "playwright-local": {
+      "command": "D:/Program Files (x86)zjj/nodejs/node.exe",
+      "args": [
+        "E:/LLM_project/dsh-vscode/node_modules/.pnpm/@playwright+mcp@0.0.80/node_modules/@playwright/mcp/cli.js",
+        "--headless",
+        "--isolated",
+        "--browser",
+        "msedge",
+        "--executable-path",
+        "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+        "--sandbox",
+        "--allowed-origins",
+        "http://127.0.0.1:18947",
+        "--block-service-workers",
+        "--image-responses",
+        "omit"
+      ],
+      "env": {
+        "PWTEST_SERVER_REGISTRY": "E:/LLM_project/dsh-vscode/Downloads/dsh-playwright-cache"
+      }
+    }
+  }
+}

@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/guard/shell-guard/README.md
+/:
+  en: b5fa056944922623
+  zh: 2938675bf312db07
+/deepseek-ai-dsh-shell-guard:
+  en: 30a7849477e528b7
+  zh: 55a809f1398472cf
+/deepseek-ai-dsh-shell-guard/summary:
+  en: 27e63048e182d5c6
+  zh: eb5deab5f265b6ff
+/deepseek-ai-dsh-shell-guard/table-of-contents:
+  en: 4b414deb4f0ca4ca
+  zh: 7f0b62c83e3c0da0
+/deepseek-ai-dsh-shell-guard/use-this-package:
+  en: b92096cb44e83fb7
+  zh: 70f20aed386475cd
+/deepseek-ai-dsh-shell-guard/rules:
+  en: 4911c28f937fb148
+  zh: 9e119f5f81e019a7
+/deepseek-ai-dsh-shell-guard/configuration:
+  en: 2c10dc33e5ee694b
+  zh: 0b46659458e403f0
+/deepseek-ai-dsh-shell-guard/network-shares:
+  en: 274c35d4b54ef8c9
+  zh: a702b0bd8b58cf2a
+/deepseek-ai-dsh-shell-guard/a-denial-looks-like-this:
+  en: 806293cd81e3c81d
+  zh: bb1f81ac21db92e8
+/deepseek-ai-dsh-shell-guard/install:
+  en: 71c0ed683080879a
+  zh: 8d66def6f331c9ad
+/deepseek-ai-dsh-shell-guard/model-experience:
+  en: cf2962222980abce
+  zh: cf2962222980abce
+/deepseek-ai-dsh-shell-guard/model-experience/kv-cache-effect:
+  en: 0af8e136ee564f3a
+  zh: 90578039cd9a0542
+/deepseek-ai-dsh-shell-guard/known-limitations-and-deferred-work:
+  en: d97b073870434a8b
+  zh: d41f6c8092063430
+/deepseek-ai-dsh-shell-guard/known-limitations-and-deferred-work/dev-note:
+  en: 3b27ecad044b0f3a
+  zh: ee9245ec4179a1ac

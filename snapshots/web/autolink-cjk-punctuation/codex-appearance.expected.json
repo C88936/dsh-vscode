@@ -1,0 +1,10 @@
+{
+  "replyColor": "rgb(26, 28, 31)",
+  "replyWillChange": "transform",
+  "rootTransform": "none",
+  "titleColor": "rgb(71, 72, 75)",
+  "selectedFill": "rgb(232, 232, 232)",
+  "rowHeight": "30px",
+  "sidebarFill": "rgb(250, 250, 250)",
+  "preservesFontSize": true
+}

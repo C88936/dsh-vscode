@@ -1,0 +1,287 @@
+# AI-readable remaining-work list for the VS Code fork.
+# State: pending | in-progress | blocked | done
+# Priority: P0 = needed to ship the current version, P1 = quality/maintenance, P2 = next cycle.
+# Companion documents: EXTRA_CODE_MAP.md (features), READINESS_HANDOFF.md (per-round evidence).
+version: 1
+updated: 2026-12-03
+# Snapshot the items below were derived from, not a live reading of HEAD.
+current:
+  work_branch: main
+  head: 4ffd22a5c2
+  upstream: dsh-v0.2.3-alpha.3
+  extension_version: 0.2.3-alpha.3
+  vsix:
+    path: apps/vscode/dsh-vscode.vsix
+    version: 0.2.3-alpha.3
+    bytes: 262134716
+    sha256: 13754cfa6e3b8cd7c7ac55621d05d92dc6ee80e8e6986f887ae51b31f6ecfacd
+    runtime: 0.2.3-alpha.3 with Node v24.19.0 and the Office payload 3.12.14
+    built: 2026-12-03
+  verified:
+    typecheck_host: pass
+    typecheck_client: pass
+    build: artifacts 8/8 gates (176 s) and check 2/2 gates (94 s)
+    test_gui: 862 files, 15223 passed, 3 skipped (alpha.3 merge round)
+    extension_tests: 61 files, 524 passed
+    smokes: offline-bundle, shared-plugin, shared-host-crash, composition pass
+    divergence_gate: 114 registered, 36 conflicts
+
+items:
+  - id: bump-extension-version
+    title: Bump the extension to 0.2.3-alpha.3
+    priority: P0
+    state: done
+    why: The runtime is alpha.3 but apps/vscode/package.json still says 0.2.3-alpha.2, so the packaged VSIX would advertise the old version.
+    depends_on: []
+    acceptance:
+      - apps/vscode/package.json version is 0.2.3-alpha.3
+      - release metadata records the alpha.3 upstream commit
+    commands:
+      - edit apps/vscode/package.json
+    notes: >-
+      Also raised dsh.runtimeRange to >=0.2.3-alpha.3 <0.3.0 and updated the upstream tag in
+      prepare-public.mjs. Rebuilt the client artifacts with DSH_CLIENT_VERSION=alpha.3; the shipped
+      client bundle reports 0.2.3-alpha.3 (packages/client/ui-settings-general/lib/client.js).
+
+  - id: package-vsix-alpha3
+    title: Package the alpha.3 VSIX
+    priority: P0
+    state: done
+    why: No VSIX has been built from the merged tree.
+    depends_on: [bump-extension-version]
+    acceptance:
+      - build succeeds after the version bump
+      - package:vsix produces a VSIX whose contents include the alpha.3 runtime
+      - recorded size and SHA-256 in the handoff
+    commands:
+      - pnpm --filter @deepseek-ai/dsh-vscode run build
+      - pnpm --filter @deepseek-ai/dsh-vscode run package:vsix
+    notes: >-
+      262,134,716 bytes, SHA-256 13754cfa6e3b8cd7c7ac55621d05d92dc6ee80e8e6986f887ae51b31f6ecfacd,
+      runtime 0.2.3-alpha.3 with Node v24.19.0 and Office 3.12.14; extension/package.json inside the
+      archive reports 0.2.3-alpha.3. Boot verified through the companion smoke while packaging.
+
+  - id: verify-company-route-live
+    title: Verify the company model route in a real window
+    priority: P0
+    state: done
+    why: The integration test covers discovery, save and restart against a mock gateway; the real extension path is not yet exercised on alpha.3.
+    depends_on: [package-vsix-alpha3]
+    acceptance:
+      - install the VSIX, configure the company endpoint
+      - models page lists gateway models and shows the endpoint read-only
+      - select a model, send a message, restart the host, send again
+    commands:
+      - code --install-extension apps/vscode/dsh-vscode.vsix
+    notes: >-
+      Verified in an isolated VS Code 1.117.0 profile (own user-data-dir and extensions-dir, CDP port 9335)
+      with the alpha.3 VSIX installed. The endpoint was pointed at an OpenAI-compatible host reachable from
+      this machine and an API key supplied for the check was passed as DSH_LLM_API_KEY: discovery listed
+      deepseek-flash and deepseek-v4-pro, the default pinned company/deepseek-flash, and
+      provider-models.json cached that listing. A message typed into the composer and sent through the UI
+      rendered the answer path (turn marker 已完成 and the reply text) and the Session log carries the
+      reasoning plus the text answer. A host restart from the page transport logged the maintenance
+      shutdown and a new listen, and a second prompt in the same Session answered after it. The company
+      gateway at gateway.example.com was not reachable from here; this exercised the same route code with a
+      reachable endpoint.
+
+  - id: verify-offline-bundle-live
+    title: Verify offline bundle install and pending restart
+    priority: P0
+    state: done
+    why: The plugin-manager merge changed the listing methods; the live install path must still report pending restarts correctly.
+    depends_on: [package-vsix-alpha3]
+    acceptance:
+      - install a prepared local bundle from the Plugins page
+      - the page says a restart is required
+      - after Restart Host the state is consistent and no phantom pending entry remains
+    notes: >-
+      Verified through the page: 插件 → 选择添加插件方式 → 安装第三方插件, a prepared bundle directory typed
+      into the install field, and 安装. The page then listed dsh-live-offline-bundle 1.0.0 with 已安装，请重启
+      DSH 加载它, and after 立即启用 the pluginManager listing reports it installed, enabled, sourced from the
+      directory, with its live-offline-row present and no pending restart left.
+
+  - id: verify-update-feed
+    title: Verify the update feed end to end
+    priority: P0
+    state: done
+    why: The release feed is produced by package-release and consumed by the extension; neither side was exercised against the alpha.3 artifact.
+    depends_on: [package-vsix-alpha3]
+    acceptance:
+      - publish the release to the shared directory
+      - Check for Updates finds it, Install Update applies it
+      - the restart prompt appears and the new version is reported
+    notes: >-
+      Verified against a loopback feed, which the manifest parser allows by design for a test server: a fresh
+      profile with the alpha.2 company build and dsh.update.feedUrl pointing at the local server showed
+      「DSH 0.2.3-alpha.3 可更新」 in the status bar, and the check offered the notification with version,
+      source and notes plus 安装并重载. After the download the profile reports 0.2.3-alpha.3, the reloaded
+      window shows no pending update, and the status bar reads DSH: company/deepseek-flash.
+      Also observed: in a fresh profile the extension stays disabled until the folder is trusted, because the
+      manifest declares no untrustedWorkspaces capability; the test profile disabled workspace trust to run.
+
+  - id: verify-apply-patch-default
+    title: Confirm the apply_patch default against our presets
+    priority: P0
+    state: pending
+    why: alpha.3 makes apply_patch the default file-edit tool; the fork's presets may still override applyPatch, and the two behaviors must not fight.
+    depends_on: []
+    acceptance:
+      - the shipped profiles mount exactly one file-edit tool
+      - editing a file through chat works in a real session
+      - the decision (keep override or follow upstream) is recorded in the handoff
+    notes: >-
+      Checked in source: upstream tool-fs registers apply_patch in addition to edit (applyPatch follows
+      edit by default), and every tool-fs row in profile/encoded-source.patch.yml sets applyPatch: false,
+      so the shipped profiles mount edit only and the two settings do not fight. The product decision
+      (keep edit only or follow upstream and ship both) is deferred by the user and recorded under
+      open_questions. The in-chat edit remains part of verify-company-route-live.
+
+  - id: verify-workspace-changes-timeout
+    title: Confirm the 3 second git timeout against our diff card
+    priority: P1
+    state: done
+    why: alpha.3 bounds workspace-changes git commands at 3 seconds by default; the fork reads full-file diffs, so a slow repository may silently lose the change card.
+    depends_on: []
+    acceptance:
+      - a large repository still shows the change card, or the timeout is raised for the deployment
+      - the chosen value is recorded
+    notes: >-
+      Measured on this host with a seeded index: a no-op snapshot add takes 0.44 s, and adding 1000 files
+      takes 3.81 s, so the shipped 3000 ms budget already abandons the turn's card once a turn creates a
+      thousand files, and a timed-out snapshot records nothing at all. The VS Code overlay now sets
+      workspace-changes timeoutMs to 15000 in profile/vscode.patch.yml, and composition-smoke asserts
+      that value reaches the loaded row.
+
+  - id: run-vscode-smokes
+    title: Run the extension smoke scripts on the merged tree
+    priority: P1
+    state: done
+    why: Unit and GUI suites pass, but the host-level smoke scripts exercise process launch, shared hosts and offline installs against built artifacts.
+    depends_on: [package-vsix-alpha3]
+    acceptance:
+      - offline-bundle, shared-plugin, shared-host-crash, composition smokes pass
+      - failures are classified as environment or product
+    commands:
+      - pnpm --filter @deepseek-ai/dsh-vscode run smoke:offline-bundle
+      - pnpm --filter @deepseek-ai/dsh-vscode run smoke:shared-plugin
+      - pnpm --filter @deepseek-ai/dsh-vscode run smoke:composition
+    notes: >-
+      All four pass against the alpha.3 runtime: offline bundle install, replacement, repair, restart and
+      zero registry requests; cross-window install, replacement restart, failure and disconnect recovery;
+      host crash keeping sessions, the installed bundle and the settled install result; and the composition
+      inventory together with the workspace-changes budget.
+
+  - id: split-patches-into-topics
+    title: Split the local patch set into topic commits
+    priority: P2
+    state: pending
+    why: >-
+      The 76 are shared upstream source files this fork edits, not unmerged work: they are already merged and
+      running. Today each one is reachable only through the ledger category and the merge commit, so a conflict
+      points at a file rather than a topic commit. Grouping them (carrier, general, global UI, API adaptation)
+      would let a future import replay or review one topic at a time.
+    depends_on: []
+    acceptance:
+      - each topic is one commit that can be replayed independently
+      - the ledger paths map to exactly one topic
+    notes: >-
+      Rewrites local history, so keep a backup branch. Lower value now that rerere is enabled and the ledger
+      already maps every path to a category; do it before the next import only if conflict triage needs it.
+
+  - id: enable-rerere
+    title: Enable git rerere for repeated conflict resolutions
+    priority: P2
+    state: done
+    why: The same files conflict on every upstream import; rerere records the resolution once.
+    depends_on: []
+    acceptance:
+      - rerere.enabled is true in the repository config
+      - the first import after enabling shows reused resolutions where applicable
+    commands:
+      - git config rerere.enabled true
+    notes: Enabled in this checkout; the first import after this point reuses the recorded resolutions.
+
+  - id: next-upstream-import
+    title: Import the next upstream release
+    priority: P2
+    state: pending
+    why: "The process is now repeatable: snapshot commit on upstream-snapshots, merge, resolve per ledger, regenerate, build and test."
+    depends_on: []
+    acceptance:
+      - upstream snapshot commit is created with the previous snapshot as parent
+      - merge base is the previous snapshot
+      - conflict resolution follows the ledger
+      - build, test:gui and extension tests pass
+    commands:
+      - git checkout upstream-snapshots
+      - git checkout main
+      - git merge upstream-snapshots
+      - node apps/vscode/scripts/check-divergence.mjs
+
+  - id: skill-policy-plugin-port
+    title: Port the skill policy prototype into the plugin repository
+    priority: P2
+    state: blocked
+    why: The user reported that some skill features do not work; the prototype that edits DSH core lives in dsh-plugin-skills-mcp and cannot ship as a plugin as-is.
+    depends_on: []
+    acceptance:
+      - the plugin filters the catalog served by GET /api/skills-mcp.skills instead of editing core
+      - the reported skill failure is reproduced and fixed
+    notes: Blocked on the user-reported failure being reproduced.
+
+  - id: verify-shell-guard-live
+    title: Verify shell-guard on the current package
+    priority: P0
+    state: pending
+    why: The alpha.2 package shipped no shell-guard row at all, so the reported bypass came from a build without the guard; the current package carries the row and the policy denies outside-workspace deletes when called directly.
+    depends_on: [package-vsix-alpha3]
+    acceptance:
+      - a workspace-external delete is refused with the shell-guard rule text
+      - a workspace-internal delete still runs
+      - network-share deletes on S and P are refused
+    notes: Needs one live tool call on the packaged build; a conversation prompt cannot prove it because the model declines the destructive command itself.
+
+  - id: delta-update-client
+    title: Wire the delta planner into the update downloader
+    priority: P0
+    state: in-progress
+    why: The publish manifest carries per-entry ranges, and the planner and assembler are tested, but the downloader still fetches the whole VSIX.
+    depends_on: []
+    acceptance:
+      - the installed archive and its manifest are cached after a successful install
+      - changed entries are fetched with HTTP range and resume
+      - the assembled archive is verified against the feed digest before install
+      - a measured run reports fewer bytes than the full package
+    notes: Planner and assembler live in src/host/update/delta.ts with 15 passing unit cases.
+
+  - id: preinstall-cua-bundle
+    title: Preinstall the Computer Use bundle
+    priority: P1
+    state: pending
+    why: The Plugins page offers Computer Use as an optional bundle that downloads on open; a machine without registry access shows an error link instead of the feature.
+    depends_on: []
+    acceptance:
+      - the bundle resolves from the packaged runtime
+      - its row appears installed without a registry request
+      - optional bundles that stay uninstalled explain offline unavailability in plain words
+
+  - id: verify-bundled-fonts
+    title: Verify the bundled Noto Sans SC renders
+    priority: P1
+    state: pending
+    why: The face ships in the package now, but no run has confirmed the client loads it and that CJK text uses it on a machine without Noto installed.
+    depends_on: []
+    acceptance:
+      - computed font-family resolves to the bundled family under the Codex appearance
+      - a screenshot compares the same text before and after the bundled face
+
+open_questions:
+  - question: Does the company route need provider settings that alpha.3 moved or renamed?
+    state: covered by verify-company-route-live
+  - question: Should the restored settings pages stay, or move into the plugin page upstream now ships?
+    state: pending product decision
+  - question: Which global UI defaults remain after upstream's next layout redesign?
+    state: re-evaluate on each import
+  - question: Should the shipped profiles keep `edit` only, or also mount upstream's `apply_patch`?
+    state: pending user decision; the preset rows currently set applyPatch false
