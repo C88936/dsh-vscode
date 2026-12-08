@@ -3,7 +3,7 @@
     "playwright-local": {
       "command": "D:/Program Files (x86)zjj/nodejs/node.exe",
       "args": [
-        "E:/LLM_project/dsh-vscode/node_modules/.pnpm/@playwright+mcp@0.0.80/node_modules/@playwright/mcp/cli.js",
+        "C:/work/dsh-vscode/node_modules/.pnpm/@playwright+mcp@0.0.80/node_modules/@playwright/mcp/cli.js",
         "--headless",
         "--isolated",
         "--browser",
@@ -18,7 +18,7 @@
         "omit"
       ],
       "env": {
-        "PWTEST_SERVER_REGISTRY": "E:/LLM_project/dsh-vscode/Downloads/dsh-playwright-cache"
+        "PWTEST_SERVER_REGISTRY": "C:/work/dsh-vscode/Downloads/dsh-playwright-cache"
       }
     }
   }

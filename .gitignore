@@ -86,3 +86,6 @@ apps/cli/docs/
 /Heap.*.heapsnapshot
 /report.*.json
 *.vsix.manifest.json
+
+# Prebuilt CUA helper payload is a local build output, not source.
+apps/vscode/deploy/cua/win-x64/
