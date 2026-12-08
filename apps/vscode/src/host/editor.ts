@@ -55,6 +55,34 @@ export async function openFileInEditor(path: string, cwd?: string, line?: number
     })
     return { ok: true }
   } catch (error) {
+    // A bare or stale path still names one file in the workspace; resolve it by
+    // name so prose citations such as `cfOUP.cls:940` open without a full path.
+    const found = await findWorkspaceFileByName(path)
+    if (found !== undefined) return await openFileInEditor(found.fsPath, undefined, line)
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+/**
+ * Find one workspace file by its file name when the literal path does not open.
+ * A single match opens directly; several offer a picker; none leaves the
+ * original failure to the caller.
+ * @param path - the path that failed to open.
+ * @returns the chosen file, or undefined when no workspace file matches.
+ */
+async function findWorkspaceFileByName(path: string): Promise<vscode.Uri | undefined> {
+  const name = path.split(/[\\/]/u).pop() ?? ''
+  if (name === '' || typeof vscode.workspace.findFiles !== 'function') return undefined
+  try {
+    const matches = await vscode.workspace.findFiles(`**/${name}`, '**/node_modules/**', 20)
+    if (matches.length === 1) return matches[0]
+    if (matches.length === 0) return undefined
+    const picked = await vscode.window.showQuickPick(
+      matches.map(uri => ({ label: vscode.workspace.asRelativePath(uri), uri })),
+      { placeHolder: path },
+    )
+    return picked?.uri
+  } catch {
+    return undefined
   }
 }

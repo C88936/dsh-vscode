@@ -151,3 +151,14 @@ DSH 应用在 VS Code 扩展旁以独立进程启动，页面通过 stdio 桥接
 | Office 载荷 | Python 3.12.14 |
 | VS Code 引擎 | ^1.96.0 |
 | 安装包 | `dsh-vscode.vsix`，约 250 MB |
+## 七、文件引用与点击打开
+
+回答里出现的文件路径可以直接点击：绝对路径、工作区相对路径，以及 `cfOUP.cls：940-960` 这种只写文件名加行号范围的引用，都会显示为链接。点击后在 VS Code 打开对应文件并定位到起始行；只写文件名时会在工作区里搜索，唯一命中直接打开，多个命中弹出选择。
+
+行号支持中英文冒号与范围写法（`:940`、`：940`、`:940-960`、`：940–960`）。链接文本保持原样，不改变回答内容。
+
+## 八、更新与技能
+
+更新走 `DSH: Check for Updates` 命令：检查、下载、校验、安装和重载窗口在一次操作里完成，不需要先手动重启。共享目录作为更新源时，扩展会在检查前自动把共享主机加入 VS Code 的 `security.allowedUNCHosts`；如果企业策略禁止写入，则只记录日志。
+
+技能分两类：内置 8 个（grill-me、grilling、ui-ux-pro-max、ppt-master、frontend-slides、markitdown、skill-creator、dsh-mcp-setup）；其余可下载技能放在 `skills-offered/`，复制到 `%USERPROFILE%\.dsh\skills` 或项目 `.dsh/skills` 后即可使用。第三方 superpowers 技能里的 `superpowers:` 前缀需要去掉，DSH 使用裸技能名。

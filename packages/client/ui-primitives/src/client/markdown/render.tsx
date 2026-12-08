@@ -25,6 +25,7 @@ import { normalizeUri } from 'micromark-util-sanitize-uri'
 import type { CodeToolbarLabels } from '../CodeToolbar.tsx'
 import { FenceCodeBlock, FenceMathBlock } from './FenceBlocks.tsx'
 import { isExplicitFilePath, parseFileLink } from './file-link.ts'
+import { findFileReferences } from './file-references.ts'
 import { renderTexToReact } from './katex.tsx'
 import type {} from './math.ts'
 import { LinkIconMedium, classifyLinkPath } from '../LinkIcon.tsx'
@@ -344,7 +345,7 @@ function renderChildren(
 function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderContext): ReactNode {
   switch (node.type) {
     case 'text':
-      return node.value
+      return context.inLink === true ? node.value : <TextWithReferences value={node.value} />
     case 'paragraph':
       return <p key={key}>{renderChildren(node.children, context)}</p>
     case 'heading':
@@ -653,6 +654,28 @@ function MarkdownAnchor({ href, glyph, children }: {
   )
 }
 
+/** Plain prose with file references rendered as clickable links. */
+function TextWithReferences({ value }: { readonly value: string }): ReactNode {
+  const { openFile } = useMarkdownDelegate()
+  const references = findFileReferences(value)
+  if (openFile === undefined || references.length === 0) return value
+  const parts: ReactNode[] = []
+  let cursor = 0
+  references.forEach((reference, index) => {
+    if (reference.start > cursor) parts.push(value.slice(cursor, reference.start))
+    parts.push(
+      <MarkdownFileLink
+        key={`file-ref-${index}`}
+        file={reference.line === undefined ? { path: reference.path } : { path: reference.path, line: reference.line }}
+        glyph={false}
+        children={[value.slice(reference.start, reference.end)]}
+      />,
+    )
+    cursor = reference.end
+  })
+  if (cursor < value.length) parts.push(value.slice(cursor))
+  return <>{parts}</>
+}
 /** Local destinations use the scoped file delegate after settlement. */
 function renderAnchor(url: string, children: ReactNode[], key: Key, glyph = true, streaming = false): ReactNode {
   const file = parseFileLink(url)
